@@ -1,0 +1,7 @@
+@import url('https://fonts.googleapis.com/css2?family=Gloock&family=Libre+Baskerville&display=swap');
+
+body { margin: 0; background: #ffc4c4; color: #7a2139; font-family: 'Libre Baskerville', serif; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 16px; text-align: center; }
+h1 { font-family: Gloock, serif; font-weight: 400; font-size: clamp(40px, 10vw, 72px); margin: 0; }
+ul { list-style: none; padding: 0; display: grid; gap: 12px; }
+li { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; padding: 16px; border-radius: 16px; background: #fffbe0; text-align: left; }
