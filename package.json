@@ -6,7 +6,8 @@
     "build": "vite build",
     "db:local": "wrangler d1 migrations apply am-modestya --local",
     "db:remote": "wrangler d1 migrations apply am-modestya --remote",
-    "deploy": "vite build && wrangler deploy"
+    "deploy": "vite build && wrangler deploy",
+    "test": "node --test"
   },
   "repository": {
     "type": "git",
