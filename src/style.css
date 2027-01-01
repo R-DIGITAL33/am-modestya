@@ -351,3 +351,5 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .suggest li + li { border-top: 1px solid var(--line); }
 .suggest button { width: 100%; min-height: 48px; padding: 8px 12px; background: none; border: 0; text-align: left; font-size: 14px; }
 .suggest button b { font-weight: 500; display: block; }
+.settings { text-align: center; margin: 32px 0 12px; }
+.settings p { text-align: left; overflow-wrap: anywhere; }

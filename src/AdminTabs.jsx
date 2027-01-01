@@ -183,6 +183,29 @@ export function SlotsTab({ call }) {
   );
 }
 
+export function Settings({ call }) {
+  const [lines, setLines] = useState(null);
+  const [message, setMessage] = useState('');
+  const run = async () => {
+    setMessage('Vérification…');
+    try {
+      setLines(await call('check'));
+      setMessage('');
+    } catch (e) {
+      setMessage(e.message);
+    }
+  };
+  return (
+    <div className="settings">
+      <button type="button" className="btn ghost" onClick={run}>Vérifier les réglages</button>
+      {message && <p role="status">{message}</p>}
+      {lines?.map((l) => (
+        <p key={l.name}><b>{l.ok ? '✅' : '❌'} {l.name}</b><br />{l.detail}</p>
+      ))}
+    </div>
+  );
+}
+
 // Barres d'une seule teinte, la valeur écrite à côté.
 function Bars({ rows }) {
   const max = Math.max(1, ...rows.map(([, n]) => n));

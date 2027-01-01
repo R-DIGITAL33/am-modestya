@@ -93,8 +93,8 @@ function RelayPicker({ suggested, grams, chosen, onChoose }) {
       {message && <p role="status">{message}</p>}
       {broken && (
         <label className="near">
-          Écrivez le point relais souhaité (nom et ville)
-          <input value={chosen?.text ?? ''} onChange={(e) => onChoose(e.target.value.trim().length >= 5 ? { text: e.target.value, name: e.target.value } : { text: e.target.value })} />
+          <span>Trouvez-le sur <a href="https://www.mondialrelay.fr/trouver-le-point-relais-le-plus-proche-de-chez-moi/" target="_blank" rel="noreferrer">la carte Mondial Relay</a>, puis écrivez son nom et sa ville</span>
+          <input value={chosen?.text ?? ''} aria-label="Point relais souhaité" onChange={(e) => onChoose(e.target.value.trim().length >= 5 ? { text: e.target.value, name: e.target.value } : { text: e.target.value })} />
         </label>
       )}
       <div>

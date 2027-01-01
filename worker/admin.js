@@ -5,6 +5,7 @@ import { isPushEndpoint, notifySale, publicKey } from './push.js';
 import { liveCount } from './events.js';
 import { TAKEN, parisNow } from './slots.js';
 import { release } from './checkout.js';
+import { check } from './check.js';
 
 const SOLD = "('paid', 'shipped', 'completed')"; // les espèces comptent une fois encaissées
 const bad = (error, status = 400) => Response.json({ error }, { status });
@@ -45,6 +46,7 @@ export async function admin(request, env) {
     return Response.json({ live: await liveCount(env), labels: labelsOn(env), orders: orders.map((o) => ({ ...o, items: items.filter((i) => i.order_id === o.id) })) });
   }
 
+  if (route === 'GET /api/admin/check') return Response.json(await check(env));
   if (route === 'GET /api/admin/stats') return Response.json(await stats(env));
   if (route === 'GET /api/admin/products') {
     const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, stock, weight_grams, active FROM variants ORDER BY rowid').all();

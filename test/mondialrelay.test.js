@@ -140,7 +140,7 @@ test('une clé refusée passe à la suivante, puis affiche le code Mondial Relay
   assert.equal((await worker.fetch(req('/api/relays?cp=33000'), env)).status, 200);
   fake({ search: '<STAT>97</STAT>' });
   const r = await worker.fetch(req('/api/relays?cp=33000'), env);
-  assert.match((await r.json()).error, /code 97/);
+  assert.match((await r.json()).error, /pas disponible/);
   assert.equal(calls.length, 3);
 });
 

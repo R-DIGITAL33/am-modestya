@@ -13,7 +13,28 @@ function searchKeys(env) {
 }
 export const relaySearchOn = (env) => searchKeys(env).length > 0;
 const SENDER = ['SENDER_NAME', 'SENDER_STREET', 'SENDER_POSTCODE', 'SENDER_CITY', 'SENDER_PHONE', 'SENDER_EMAIL'];
-export const labelsOn = (env) => ['MR_API_LOGIN', 'MR_API_PASSWORD', 'MR_CUSTOMER_ID', ...SENDER].every((k) => env[k]);
+export const LABEL_SECRETS = ['MR_API_LOGIN', 'MR_API_PASSWORD', 'MR_CUSTOMER_ID', ...SENDER];
+export const labelsOn = (env) => LABEL_SECRETS.every((k) => env[k]);
+
+const CODES = { 1: 'code enseigne refusé', 8: 'clé privée refusée', 95: 'compte non activé par Mondial Relay', 97: 'clé privée refusée' };
+
+// Essaie chaque jeu d'identifiants et dit ce que Mondial Relay répond.
+export async function checkSearch(env) {
+  const own = Boolean(env.MR_ENSEIGNE && env.MR_PRIVATE_KEY);
+  const results = [];
+  for (const [index, [enseigne, key]] of searchKeys(env).entries()) {
+    const name = own && index === 0 ? 'Points relais, vos codes' : 'Points relais, codes de test';
+    try {
+      await search(enseigne, key, '33000', 1000);
+      results.push({ name, ok: true, detail: 'La recherche fonctionne.' });
+    } catch (e) {
+      const code = /^Mondial Relay (\d+)$/.exec(e.message)?.[1];
+      results.push({ name, ok: false, detail: code ? `Code ${code} : ${CODES[code] ?? 'erreur Mondial Relay'}.` : 'Mondial Relay ne répond pas.' });
+    }
+  }
+  if (!own) results.unshift({ name: 'Points relais, vos codes', ok: false, detail: 'MR_ENSEIGNE et MR_PRIVATE_KEY ne sont pas renseignés.' });
+  return results;
+}
 
 const escape = (v) => String(v ?? '').replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const decode = (v) =>

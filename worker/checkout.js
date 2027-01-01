@@ -13,16 +13,19 @@ export const shippingGrid = (env) => parseGrid(env.SHIPPING_GRID);
 export const homeGrid = (env) => parseGrid(env.HOME_GRID);
 export const paymentsOn = (env) => Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 
-async function stripe(env, path, params) {
+export async function stripe(env, path, params) {
   const r = await fetch(`https://api.stripe.com/v1/${path}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY.trim()}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(params),
   });
   const data = await r.json();
   if (!r.ok) throw new Error(data.error?.message ?? `Stripe ${r.status}`);
   return data;
 }
+
+// La raison donnée par Stripe, sans aucune clé.
+export const stripeReason = (e) => String(e.message).replace(/\b(sk|rk|pk|whsec)_[A-Za-z0-9_*]+/g, '[clé]').slice(0, 250);
 
 // Regroupe les lignes identiques et refuse tout ce qui n'a pas la forme attendue.
 function readItems(items) {
@@ -202,7 +205,9 @@ export async function checkout(request, env, ctx) {
   } catch (e) {
     console.error(e);
     await release(env, number);
-    return fail('Le paiement n’a pas pu démarrer. Réessayez.', 502);
+    // Pendant les essais, la raison s'affiche ; en vente réelle, elle reste dans les journaux.
+    const why = env.STRIPE_SECRET_KEY.includes('_live_') ? ' Réessayez.' : ` (${stripeReason(e)})`;
+    return fail(`Le paiement n’a pas pu démarrer.${why}`, 502);
   }
 }
 
@@ -248,7 +253,7 @@ export async function validSignature(payload, header, secret, now = Date.now() /
 
 export async function webhook(request, env, ctx) {
   const payload = await request.text();
-  if (!paymentsOn(env) || !(await validSignature(payload, request.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET))) {
+  if (!paymentsOn(env) || !(await validSignature(payload, request.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET.trim()))) {
     return fail('Signature invalide.');
   }
   const { type, data } = JSON.parse(payload);

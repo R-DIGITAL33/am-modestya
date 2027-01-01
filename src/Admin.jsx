@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { euros } from './data.js';
-import { StockTab, StatsTab, SlotsTab, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
+import { StockTab, StatsTab, SlotsTab, Settings, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
 import { slotText } from './data.js';
 
 // La connexion reste enregistrée sur l'appareil jusqu'à « Se déconnecter ».
@@ -166,6 +166,7 @@ export function Admin() {
       ))}
         </>
       )}
+      <Settings call={call} />
       <p className="center"><button type="button" className="link" onClick={logout}>Se déconnecter</button></p>
     </section>
   );

@@ -103,3 +103,22 @@ test('compte les visites en direct, une fois chacune', async () => {
   env.DB.db.prepare('INSERT INTO live VALUES (?, ?)').run('ancienne', Date.now() - 120_000);
   assert.equal((await (await call(env, 'orders')).json()).live, 1);
 });
+
+test('la vérification des réglages explique les blocages sans montrer de secret', async () => {
+  const env = { ...setup(), STRIPE_SECRET_KEY: ' sk_test_abc123\n', STRIPE_WEBHOOK_SECRET: 'oups' };
+  let header;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('stripe')) {
+      header = init.headers.Authorization;
+      return Response.json({ error: { message: 'Invalid API Key provided: sk_test_****c123' } }, { status: 401 });
+    }
+    return new Response('<STAT>95</STAT>');
+  };
+  const lines = await (await call(env, 'check')).json();
+  const text = JSON.stringify(lines);
+  assert.equal(header, 'Bearer sk_test_abc123');
+  assert.match(text, /Invalid API Key provided: \[clé\]/);
+  assert.match(text, /doit commencer par whsec_/);
+  assert.match(text, /Code 95 : compte non activé/);
+  assert.doesNotMatch(text, /abc123|c123|TestAPI1key/);
+});

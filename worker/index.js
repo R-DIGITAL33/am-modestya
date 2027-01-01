@@ -28,9 +28,7 @@ export default {
         return Response.json(await searchRelays(env, postcode, Number(searchParams.get('g')) || 0));
       } catch (e) {
         console.error(e);
-        // Le code aide à comprendre : 1 = enseigne refusée, 8 ou 97 = clé privée refusée.
-        const code = /^Mondial Relay (\d+)$/.exec(e.message)?.[1];
-        return Response.json({ error: `La recherche de points relais ne répond pas${code ? ` (code ${code})` : ''}.` }, { status: 502 });
+        return Response.json({ error: 'La liste des points relais n’est pas disponible pour le moment.' }, { status: 502 });
       }
     }
     if (pathname.startsWith('/api/admin/')) return admin(request, env);
