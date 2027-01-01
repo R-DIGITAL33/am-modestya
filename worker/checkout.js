@@ -64,14 +64,20 @@ export async function checkout(request, env, ctx) {
   // Les espèces ne sont possibles qu'au retrait, sur un créneau.
   const cash = body.payment === 'cash' && delivery === 'pickup';
   if (!cash && !paymentsOn(env)) return fail('Le paiement en ligne ouvre bientôt.', 503);
-  const customer = readCustomer(body.customer, delivery);
+  // Paiement express : nom, e-mail, téléphone et adresse viennent d'Apple Pay ou Google Pay, chez Stripe.
+  const express = body.express === true && !cash;
+  const customer = express
+    ? { name: null, email: '', phone: null, street: null, postcode: null, city: null }
+    : readCustomer(body.customer, delivery);
   if (customer.error) return fail(customer.error);
   // Avec la recherche Mondial Relay, la cliente choisit son point relais avant de payer.
   let relay = null;
   if (delivery === 'relay' && relaySearchOn(env)) {
-    const { id, name, address } = body.relay ?? {};
-    if (!/^\d{4,8}$/.test(id)) return fail('Choisissez un point relais.');
-    relay = { id, label: `${String(name).slice(0, 60)}, ${String(address).slice(0, 120)}` };
+    const { id, name, address, text } = body.relay ?? {};
+    // Si la recherche est en panne, le point relais tapé à la main évite de bloquer la vente.
+    if (typeof text === 'string' && text.trim().length >= 5) relay = { id: null, label: text.trim().slice(0, 180) };
+    else if (/^\d{4,8}$/.test(id)) relay = { id, label: `${String(name).slice(0, 60)}, ${String(address).slice(0, 120)}` };
+    else return fail('Choisissez un point relais.');
   }
   let slot = null;
   if (delivery === 'pickup') {
@@ -158,8 +164,12 @@ export async function checkout(request, env, ctx) {
     cancel_url: `${origin}/panier?annule=${number}`,
     expires_at: String(expires),
     'metadata[order]': number,
-    customer_email: customer.email,
   };
+  if (express) {
+    params['phone_number_collection[enabled]'] = 'true';
+    if (delivery === 'home') params['shipping_address_collection[allowed_countries][0]'] = 'FR';
+    if (delivery === 'relay') params.billing_address_collection = 'required';
+  } else params.customer_email = customer.email;
   lines.forEach((l, i) => {
     params[`line_items[${i}][quantity]`] = String(l.qty);
     params[`line_items[${i}][price_data][currency]`] = 'eur';
@@ -245,9 +255,20 @@ export async function webhook(request, env, ctx) {
   const session = data.object;
   const number = session.metadata?.order;
   if (number && type === 'checkout.session.completed' && session.payment_status === 'paid') {
-    // Les coordonnées viennent du panier ; seul le point relais tapé à la main arrive par Stripe.
-    const sale = await env.DB.prepare("UPDATE orders SET status = 'paid', relay_point = COALESCE(relay_point, ?2) WHERE number = ?1 AND status = 'reserved' RETURNING id")
-      .bind(number, session.custom_fields?.find((f) => f.key === 'relais')?.text?.value ?? null)
+    // Les coordonnées saisies dans le panier priment ; en paiement express elles viennent de Stripe.
+    const who = session.customer_details ?? {};
+    const shipTo = session.collected_information?.shipping_details ?? session.shipping_details;
+    const at = shipTo?.address ?? who.address ?? {};
+    const sale = await env.DB.prepare(
+      `UPDATE orders SET status = 'paid', relay_point = COALESCE(relay_point, ?2), email = CASE WHEN email = '' THEN ?3 ELSE email END,
+       customer_name = COALESCE(customer_name, ?4), phone = COALESCE(phone, ?5), street = COALESCE(street, ?6), postcode = COALESCE(postcode, ?7), city = COALESCE(city, ?8)
+       WHERE number = ?1 AND status = 'reserved' RETURNING id`
+    )
+      .bind(
+        number, session.custom_fields?.find((f) => f.key === 'relais')?.text?.value ?? null, who.email ?? '',
+        shipTo?.name ?? who.name ?? null, who.phone ?? null, [at.line1, at.line2].filter(Boolean).join(' ') || null,
+        at.postal_code ?? null, at.city ?? null
+      )
       .first();
     // Notification et bordereau partent sans faire attendre Stripe.
     const after = Promise.all([makeLabel(env, number), sale ? saleMessage(env, sale.id).then((m) => notifySale(env, m)).catch((e) => console.error(e)) : null]);

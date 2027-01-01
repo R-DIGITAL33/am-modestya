@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { GIFT_CENTS, add, canAdd, cartGrams, removeOne, shippingFor, totalCents } from './cart.js';
 import { RUGS, TOTE_PHOTOS, euros, label, slotText } from './data.js';
 import { Link } from './router.jsx';
+import { StreetField, useTowns } from './address.jsx';
 
 const FIELDS = [
   ['first', 'Prénom', 'given-name'],
@@ -9,11 +10,17 @@ const FIELDS = [
   ['email', 'E-mail', 'email', { type: 'email' }],
   ['phone', 'Téléphone', 'tel', { type: 'tel' }],
 ];
-const ADDRESS = [
-  ['street', 'Numéro et rue', 'street-address'],
-  ['postcode', 'Code postal', 'postal-code', { inputMode: 'numeric', pattern: '[0-9]{5}', maxLength: 5 }],
-  ['city', 'Ville', 'address-level2'],
-];
+const POSTCODE = ['postcode', 'Code postal', 'postal-code', { inputMode: 'numeric', pattern: '[0-9]{5}', maxLength: 5 }];
+const CITY = ['city', 'Ville', 'address-level2', { list: 'towns' }];
+
+// « Se souvenir de moi » : les coordonnées restent sur cet appareil seulement.
+const saved = () => {
+  try {
+    return JSON.parse(localStorage.getItem('am-me'));
+  } catch {
+    return null;
+  }
+};
 const MODES = [
   ['relay', 'Point relais', 'Mondial Relay, près de chez vous'],
   ['home', 'À domicile', 'Mondial Relay, à votre porte'],
@@ -42,16 +49,19 @@ function remember(key, initial) {
 const distance = (m) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
 const photo = (id) => (id === 'tote' ? TOTE_PHOTOS[0][0] : RUGS.find((r) => r.id === id)?.photos[0][0]);
 
-// Les points relais les plus proches du code postal de la cliente.
-function RelayPicker({ postcode, grams, chosen, onChoose }) {
+// Les points relais les plus proches d'un code postal.
+function RelayPicker({ suggested, grams, chosen, onChoose }) {
+  const [typed, setTyped] = useState(null);
+  const postcode = (typed ?? suggested).trim();
   const [list, setList] = useState([]);
   const [message, setMessage] = useState('');
+  const [broken, setBroken] = useState(false);
 
   useEffect(() => {
     setList([]);
+    setBroken(false);
     if (!/^\d{5}$/.test(postcode)) {
-      onChoose(null);
-      setMessage('Saisissez votre code postal pour voir les points relais les plus proches.');
+      setMessage('Saisissez un code postal pour voir les points relais les plus proches.');
       return;
     }
     const stop = new AbortController();
@@ -67,7 +77,8 @@ function RelayPicker({ postcode, grams, chosen, onChoose }) {
       .catch((e) => {
         if (e.name === 'AbortError') return;
         onChoose(null);
-        setMessage(e.message || 'La recherche ne répond pas. Réessayez.');
+        setBroken(true);
+        setMessage(e.message || 'La recherche ne répond pas.');
       });
     return () => stop.abort();
   }, [postcode, grams, onChoose]);
@@ -75,7 +86,17 @@ function RelayPicker({ postcode, grams, chosen, onChoose }) {
   return (
     <fieldset className="relays">
       <legend>Votre point relais</legend>
+      <label className="near">
+        Près du code postal
+        <input inputMode="numeric" maxLength={5} value={postcode} onChange={(e) => setTyped(e.target.value)} />
+      </label>
       {message && <p role="status">{message}</p>}
+      {broken && (
+        <label className="near">
+          Écrivez le point relais souhaité (nom et ville)
+          <input value={chosen?.text ?? ''} onChange={(e) => onChoose(e.target.value.trim().length >= 5 ? { text: e.target.value, name: e.target.value } : { text: e.target.value })} />
+        </label>
+      )}
       <div>
         {list.map((p) => (
           <label key={p.id}>
@@ -90,7 +111,8 @@ function RelayPicker({ postcode, grams, chosen, onChoose }) {
 
 export function CartPage({ cart, setCart, find, products, config }) {
   const [delivery, setDelivery] = remember('am-delivery', 'relay');
-  const [customer, setCustomer] = remember('am-customer', {});
+  const [customer, setCustomer] = remember('am-customer', saved() ?? {});
+  const [keep, setKeep] = useState(() => !!saved());
   const [relay, setRelay] = remember('am-relay', null);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -114,12 +136,23 @@ export function CartPage({ cart, setCart, find, products, config }) {
   const costs = { relay: shippingFor(grams, config.shipping_grid), home: shippingFor(grams, config.home_grid), pickup: 0 };
   const grids = { relay: config.shipping_grid, home: config.home_grid };
   const shipping = costs[delivery];
-  const needRelay = delivery === 'relay' && config.relay_search && !relay;
+  const needRelay = delivery === 'relay' && config.relay_search && !relay?.id && !(relay?.text?.trim().length >= 5);
   const cash = delivery === 'pickup' && payment === 'cash' && slots.length > 0;
   const needSlot = delivery === 'pickup' && slots.length > 0 && !slots.some((s) => s.id === slot);
   const ready = cash || (config.payments && shipping !== null);
   const subtotal = totalCents(cart, products);
   const count = cart.reduce((n, l) => n + l.qty, 0);
+
+  const change = (values) => setCustomer((c) => ({ ...c, ...values }));
+  const towns = useTowns(customer.postcode?.trim() ?? '', customer.city ?? '', (city) => change({ city }));
+  useEffect(() => {
+    try {
+      if (keep) localStorage.setItem('am-me', JSON.stringify(customer));
+      else localStorage.removeItem('am-me');
+    } catch {
+      // stockage indisponible
+    }
+  }, [keep, customer]);
 
   // Colis hors grille : on bascule sur le retrait, toujours possible.
   useEffect(() => {
@@ -135,16 +168,15 @@ export function CartPage({ cart, setCart, find, products, config }) {
   const field = ([key, name, autoComplete, props]) => (
     <label key={key} className={key}>
       {name}
-      <input required autoComplete={autoComplete} {...props} value={customer[key] ?? ''} onChange={(e) => setCustomer({ ...customer, [key]: e.target.value })} />
+      <input required name={autoComplete} autoComplete={autoComplete} {...props} value={customer[key] ?? ''} onChange={(e) => change({ [key]: e.target.value })} />
     </label>
   );
 
-  const pay = async (e) => {
-    e.preventDefault();
+  const order = async (express) => {
     setSending(true);
     setError('');
     try {
-      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, payment: cash ? 'cash' : 'card' }) });
+      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, payment: cash ? 'cash' : 'card' }) });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
       location.assign(data.url);
@@ -152,6 +184,10 @@ export function CartPage({ cart, setCart, find, products, config }) {
       setError(e.message || 'Le paiement n’a pas pu démarrer. Réessayez.');
       setSending(false);
     }
+  };
+  const pay = (e) => {
+    e.preventDefault();
+    order(false);
   };
 
   if (cart.length === 0) {
@@ -203,12 +239,6 @@ export function CartPage({ cart, setCart, find, products, config }) {
             ))}
           </fieldset>
 
-          <fieldset className="contact">
-            <legend>{delivery === 'pickup' ? 'Vos coordonnées' : 'Votre adresse de livraison'}</legend>
-            {FIELDS.map(field)}
-            {delivery !== 'pickup' && ADDRESS.map(field)}
-          </fieldset>
-
           {delivery === 'pickup' && (
             <>
               <fieldset className="slots">
@@ -234,8 +264,32 @@ export function CartPage({ cart, setCart, find, products, config }) {
           )}
 
           {delivery === 'relay' && config.relay_search && (
-            <RelayPicker postcode={customer.postcode?.trim() ?? ''} grams={grams} chosen={relay} onChoose={setRelay} />
+            <RelayPicker suggested={customer.postcode ?? ''} grams={grams} chosen={relay} onChoose={setRelay} />
           )}
+
+          {config.payments && !cash && (
+            <div className="express">
+              <button type="button" className="btn" disabled={shipping === null || needRelay || needSlot || sending} onClick={() => order(true)}>
+                Payer en express avec Apple Pay ou Google Pay
+              </button>
+              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : 'Avec Apple Pay ou Google Pay, vos coordonnées se remplissent toutes seules.'}</small>
+              <p>ou remplissez vos coordonnées</p>
+            </div>
+          )}
+
+          <fieldset className="contact">
+            <legend>{delivery === 'pickup' ? 'Vos coordonnées' : 'Votre adresse de livraison'}</legend>
+            {FIELDS.map(field)}
+            {delivery !== 'pickup' && (
+              <>
+                <StreetField value={customer.street ?? ''} onType={(street) => change({ street })} onPick={change} />
+                {field(POSTCODE)}
+                {field(CITY)}
+                <datalist id="towns">{towns.map((t) => <option key={t} value={t} />)}</datalist>
+              </>
+            )}
+            <label className="keep"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />Se souvenir de moi sur cet appareil</label>
+          </fieldset>
         </div>
 
         <div className="summary">

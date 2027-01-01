@@ -129,3 +129,36 @@ test('sans identifiants, la recherche utilise ceux de test, mais jamais en vente
   assert.match(calls[0].body, /<Enseigne>BDTEST13<\/Enseigne>/);
   assert.equal((await worker.fetch(req('/api/relays?cp=33000'), { ...env, STRIPE_SECRET_KEY: 'sk_live_x' })).status, 400);
 });
+
+test('une clé refusée passe à la suivante, puis affiche le code Mondial Relay', async () => {
+  const env = setup();
+  console.error = () => {};
+  fake();
+  const answer = globalThis.fetch;
+  let tries = 0;
+  globalThis.fetch = async (url, init) => (++tries === 1 ? new Response('<STAT>97</STAT>') : answer(url, init));
+  assert.equal((await worker.fetch(req('/api/relays?cp=33000'), env)).status, 200);
+  fake({ search: '<STAT>97</STAT>' });
+  const r = await worker.fetch(req('/api/relays?cp=33000'), env);
+  assert.match((await r.json()).error, /code 97/);
+  assert.equal(calls.length, 3);
+});
+
+test('paiement express : aucune saisie, les coordonnées reviennent de Stripe', async () => {
+  const env = setup();
+  fake();
+  const r = await buy(env, { delivery: 'home', express: true, customer: undefined, items: [{ id: 'tote', qty: 1 }] });
+  assert.equal(r.status, 200);
+  const sent = new URLSearchParams(calls[0].body);
+  assert.equal(sent.get('shipping_address_collection[allowed_countries][0]'), 'FR');
+  assert.equal(sent.get('customer_email'), null);
+  const body = JSON.stringify({ type: 'checkout.session.completed', data: { object: {
+    metadata: { order: order(env).number }, payment_status: 'paid', customer_details: { email: 'x@y.fr', phone: '+33612345678', name: 'Sara K' },
+    collected_information: { shipping_details: { name: 'Sara K', address: { line1: '4 rue B', postal_code: '69001', city: 'Lyon' } } },
+  } } });
+  const t = Math.floor(Date.now() / 1000);
+  const v1 = createHmac('sha256', env.STRIPE_WEBHOOK_SECRET).update(`${t}.${body}`).digest('hex');
+  await worker.fetch(req('/api/stripe/webhook', body, { 'stripe-signature': `t=${t},v1=${v1}` }), env);
+  assert.deepEqual([order(env).customer_name, order(env).street, order(env).postcode, order(env).email], ['Sara K', '4 rue B', '69001', 'x@y.fr']);
+  assert.equal(order(env).tracking_number, '31234567');
+});

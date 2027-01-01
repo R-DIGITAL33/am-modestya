@@ -5,11 +5,13 @@ const SEARCH_URL = 'https://api.mondialrelay.com/Web_Services.asmx';
 const LABEL_URL = 'https://connect-api.mondialrelay.com/api/shipment';
 
 // Identifiants de test publiés par Mondial Relay : ils servent à chercher des points relais
-// tant que ceux de la boutique manquent, et jamais avec une clé Stripe réelle.
-const TEST = { MR_ENSEIGNE: 'BDTEST13', MR_PRIVATE_KEY: 'TestAPI1key' };
-const searchKeys = (env) =>
-  env.MR_ENSEIGNE && env.MR_PRIVATE_KEY ? env : env.STRIPE_SECRET_KEY?.includes('_live_') ? null : TEST;
-export const relaySearchOn = (env) => Boolean(searchKeys(env));
+// si ceux de la boutique manquent ou sont refusés, et jamais avec une clé Stripe réelle.
+const TESTS = [['BDTEST13', 'TestAPI1key'], ['BDTEST13', 'PrivateK']];
+function searchKeys(env) {
+  const own = env.MR_ENSEIGNE && env.MR_PRIVATE_KEY ? [[env.MR_ENSEIGNE.trim().padEnd(8), env.MR_PRIVATE_KEY.trim()]] : [];
+  return env.STRIPE_SECRET_KEY?.includes('_live_') ? own : [...own, ...TESTS];
+}
+export const relaySearchOn = (env) => searchKeys(env).length > 0;
 const SENDER = ['SENDER_NAME', 'SENDER_STREET', 'SENDER_POSTCODE', 'SENDER_CITY', 'SENDER_PHONE', 'SENDER_EMAIL'];
 export const labelsOn = (env) => ['MR_API_LOGIN', 'MR_API_PASSWORD', 'MR_CUSTOMER_ID', ...SENDER].every((k) => env[k]);
 
@@ -27,14 +29,26 @@ export function phone(raw) {
 }
 
 export async function searchRelays(env, postcode, grams) {
-  const keys = searchKeys(env);
+  let refused;
+  for (const [enseigne, key] of searchKeys(env)) {
+    try {
+      return await search(enseigne, key, postcode, grams);
+    } catch (e) {
+      console.error(e);
+      refused = e;
+    }
+  }
+  throw refused;
+}
+
+async function search(enseigne, key, postcode, grams) {
   // L'ordre des champs est celui du calcul de la clé de sécurité.
   const fields = {
-    Enseigne: keys.MR_ENSEIGNE, Pays: 'FR', NumPointRelais: '', Ville: '', CP: postcode, Latitude: '', Longitude: '',
+    Enseigne: enseigne, Pays: 'FR', NumPointRelais: '', Ville: '', CP: postcode, Latitude: '', Longitude: '',
     Taille: '', Poids: String(Math.max(15, grams || 1000)), Action: '24R', DelaiEnvoi: '0', RayonRecherche: '20',
     TypeActivite: '', NombreResultats: '10',
   };
-  const security = createHash('md5').update(Object.values(fields).join('') + keys.MR_PRIVATE_KEY).digest('hex').toUpperCase();
+  const security = createHash('md5').update(Object.values(fields).join('') + key).digest('hex').toUpperCase();
   const body = Object.entries({ ...fields, Security: security }).map(([k, v]) => `<${k}>${escape(v)}</${k}>`).join('');
   const r = await fetch(SEARCH_URL, {
     method: 'POST',
