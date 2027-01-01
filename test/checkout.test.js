@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import worker from '../worker/index.js';
+
+// Imite D1 avec SQLite en mémoire, à partir des vraies migrations.
+function d1() {
+  const db = new DatabaseSync(':memory:');
+  for (const f of ['0001_init', '0002_telephone']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const prepare = (sql, args = []) => ({
+    bind: (...a) => prepare(sql, a),
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    run: async () => db.prepare(sql).run(...args),
+  });
+  const batch = async (list) => {
+    db.exec('BEGIN');
+    try {
+      for (const s of list) await s.run();
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  };
+  return { prepare, batch, db };
+}
+
+const setup = () => ({ DB: d1(), STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', SHIPPING_CENTS: '500' });
+const post = (path, body, headers) => new Request(`https://boutique.test${path}`, { method: 'POST', body, headers });
+const pay = (env, items, delivery = 'relay') => worker.fetch(post('/api/checkout', JSON.stringify({ delivery, items })), env);
+const stock = (env, id) => env.DB.db.prepare('SELECT stock FROM variants WHERE id = ?').get(id).stock;
+const order = (env) => env.DB.db.prepare('SELECT * FROM orders').get();
+
+const hook = (env, type, object) => {
+  const body = JSON.stringify({ type, data: { object } });
+  const t = Math.floor(Date.now() / 1000);
+  const v1 = createHmac('sha256', env.STRIPE_WEBHOOK_SECRET).update(`${t}.${body}`).digest('hex');
+  return worker.fetch(post('/api/stripe/webhook', body, { 'stripe-signature': `t=${t},v1=${v1}` }), env);
+};
+
+let sent;
+const fakeStripe = (ok = true) => {
+  globalThis.fetch = async (url, init) => {
+    sent = init.body;
+    return Response.json(ok ? { id: 'cs_1', url: 'https://stripe.test/pay' } : { error: { message: 'non' } }, { status: ok ? 200 : 400 });
+  };
+};
+
+test('réserve le stock et calcule les prix côté serveur', async () => {
+  const env = setup();
+  fakeStripe();
+  const r = await pay(env, [{ id: 'tapis-bleu', gift: true, qty: 2, unit: 1 }]);
+  assert.deepEqual(await r.json(), { url: 'https://stripe.test/pay' });
+  assert.equal(stock(env, 'tapis-bleu'), 6);
+  assert.equal(order(env).total_cents, 2 * 3300 + 500);
+  assert.equal(sent.get('line_items[0][price_data][unit_amount]'), '3300');
+});
+
+test('ne vend jamais plus que le stock, et ne réserve rien à moitié', async () => {
+  const env = setup();
+  fakeStripe();
+  const r = await pay(env, [{ id: 'tapis-rose', qty: 1 }, { id: 'tapis-violet', qty: 8 }]);
+  assert.equal(r.status, 409);
+  assert.equal(stock(env, 'tapis-rose'), 45);
+  assert.equal(order(env), undefined);
+});
+
+test('une session expirée rend le stock une seule fois', async () => {
+  const env = setup();
+  fakeStripe();
+  await pay(env, [{ id: 'tote', qty: 3 }], 'pickup');
+  const session = { metadata: { order: order(env).number } };
+  await hook(env, 'checkout.session.expired', session);
+  await hook(env, 'checkout.session.expired', session);
+  assert.equal(stock(env, 'tote'), 30);
+  assert.equal(order(env).status, 'cancelled');
+});
+
+test('un paiement confirmé enregistre la commande', async () => {
+  const env = setup();
+  fakeStripe();
+  await pay(env, [{ id: 'tote', qty: 1 }]);
+  await hook(env, 'checkout.session.completed', {
+    metadata: { order: order(env).number },
+    payment_status: 'paid',
+    customer_details: { email: 'a@b.fr', phone: '+33600000000' },
+    custom_fields: [{ key: 'relais', text: { value: 'Relais, Bordeaux' } }],
+  });
+  assert.equal(order(env).status, 'paid');
+  assert.equal(order(env).relay_point, 'Relais, Bordeaux');
+  assert.equal(stock(env, 'tote'), 29);
+});
+
+test('refuse un faux webhook, et rend le stock si Stripe échoue', async () => {
+  const env = setup();
+  const bad = await worker.fetch(post('/api/stripe/webhook', '{}', { 'stripe-signature': 't=1,v1=00' }), env);
+  assert.equal(bad.status, 400);
+  fakeStripe(false);
+  console.error = () => {};
+  assert.equal((await pay(env, [{ id: 'tote', qty: 2 }])).status, 502);
+  assert.equal(stock(env, 'tote'), 30);
+});
+
+test('sans clé Stripe ou sans tarif d’envoi, rien n’est réservé', async () => {
+  const env = setup();
+  assert.equal((await pay({ ...env, STRIPE_SECRET_KEY: '' }, [{ id: 'tote', qty: 1 }])).status, 503);
+  assert.equal((await pay({ ...env, SHIPPING_CENTS: '' }, [{ id: 'tote', qty: 1 }])).status, 503);
+  assert.equal(stock(env, 'tote'), 30);
+});

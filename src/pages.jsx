@@ -1,0 +1,127 @@
+import { useState } from 'react';
+import { RUGS, GIFT_PHOTO, TOTE_PHOTOS, euros, stockText } from './data.js';
+import { Rug3D } from './Rug3D.jsx';
+import { Gallery } from './Gallery.jsx';
+import { AddButton, BuyActions, GiftToggle, Swatches } from './Buy.jsx';
+import { canAdd } from './cart.js';
+import { Link } from './router.jsx';
+
+export function Home({ shop }) {
+  const { find, cart, add, buy, color, setColor } = shop;
+  const [gift, setGift] = useState(false);
+  const look = RUGS.find((r) => r.id === color);
+  const rug = find(color);
+  const tote = find('tote');
+  return (
+    <>
+      <section className="hero" style={{ backgroundColor: look.stage }}>
+        <div className="show">
+          <Rug3D rug={look} />
+          <p className="tip">Glissez pour faire tourner le tapis</p>
+        </div>
+        <div className="panel">
+          <h1>Tapis de prière brodé</h1>
+          <p>Fleurs brodées, couche épaisse et douce, finitions à franges.</p>
+          <Swatches rugs={RUGS} value={color} onChange={setColor} />
+          <BuyActions product={rug} cart={cart} onAdd={() => add(rug, gift)} onBuy={() => buy(rug, gift)} />
+          <GiftToggle on={gift} onChange={setGift} />
+        </div>
+      </section>
+
+      <section className="split">
+        <img src="/img/tote-1.webp" alt="Tote bag rose brodé des mots Pray about it" loading="lazy" />
+        <div>
+          <h2>Le tote bag Pray about it</h2>
+          <p>Un grand format pour vos essentiels.</p>
+          <p className="price"><span>{tote ? euros(tote.price_cents) : '16 €'}</span><em>{stockText(tote)}</em></p>
+          <div className="actions">
+            <button className="btn" disabled={!tote || !canAdd(cart, tote)} onClick={() => buy(tote)}>Acheter maintenant</button>
+            <AddButton product={tote} cart={cart} onAdd={() => add(tote)} />
+          </div>
+        </div>
+      </section>
+
+      <section className="services">
+        <div><h3>Point relais</h3><p>Envoi avec Mondial Relay.</p></div>
+        <div><h3>Retrait à Bordeaux</h3><p>Sans frais d’envoi.</p></div>
+        <div><h3>Boîte cadeau</h3><p>En option sur les tapis.</p></div>
+      </section>
+    </>
+  );
+}
+
+function Card({ id, shop, photos, title, rug }) {
+  const { find, cart, add, buy } = shop;
+  const [gift, setGift] = useState(false);
+  const p = find(id);
+  return (
+    <article className="card" id={id}>
+      <Gallery key={String(gift)} photos={gift ? [GIFT_PHOTO, ...photos] : photos} />
+      <h2>{title}</h2>
+      <BuyActions product={p} cart={cart} onAdd={() => add(p, gift)} onBuy={() => buy(p, gift)} />
+      {rug && <GiftToggle on={gift} onChange={setGift} />}
+    </article>
+  );
+}
+
+export function Catalogue({ shop }) {
+  return (
+    <section className="page">
+      <h1>Catalogue</h1>
+      <div className="grid">
+        {RUGS.map((r) => <Card key={r.id} id={r.id} shop={shop} photos={r.photos} title={`Tapis ${r.name.toLowerCase()}`} rug />)}
+        <Card id="tote" shop={shop} photos={TOTE_PHOTOS} title="Tote bag Pray about it" />
+      </div>
+    </section>
+  );
+}
+
+const STORY = [
+  ['Deux sœurs jumelles', 'Même si vous pourriez croire qu’il n’y a qu’une seule personne derrière le compte, nous sommes deux.', 'duo', 'Deux tapis, rose et vert, posés côte à côte'],
+  ['Du vêtement à la prière', 'À l’origine, AMMODESTYA était dédiée aux vêtements. Puis nous avons changé de direction pour nous consacrer à la création de tote bags et à de magnifiques tapis de prière.', 'pile', 'Quatre tapis roulés et empilés'],
+  ['Un espace pour la femme musulmane', 'Des pièces qui l’accompagnent au quotidien, et des rappels autour de notre belle religion.', 'tote-2', 'Le tote bag sur un fauteuil, devant des livres'],
+];
+
+export function About() {
+  return (
+    <section className="page">
+      <h1>Qui sommes-nous</h1>
+      {STORY.map(([title, text, img, alt]) => (
+        <div className="split" key={title}>
+          <img src={`/img/${img}.webp`} alt={alt} />
+          <div><h2>{title}</h2><p>{text}</p></div>
+        </div>
+      ))}
+      <p className="thanks">Merci d’être de plus en plus nombreuses à faire partie de cette aventure.</p>
+      <p className="center"><Link className="btn" to="/catalogue">Voir le catalogue</Link></p>
+    </section>
+  );
+}
+
+export function Faq({ shop }) {
+  const { shipping, payments } = shop;
+  const questions = [
+    ['Comment payer ?', payments ? 'Le paiement en ligne se fait par carte bancaire ou Apple Pay, sur la page sécurisée de Stripe. Apple Pay s’affiche sur les appareils Apple qui l’ont activé.' : 'Le paiement en ligne par carte bancaire ou Apple Pay ouvre bientôt.'],
+    ['Comment se passe la livraison ?', `Les colis partent en point relais avec Mondial Relay.${shipping === null ? '' : ` Les frais d’envoi sont de ${euros(shipping)}.`} Vous indiquez le point relais souhaité au moment du paiement.`],
+    ['Puis-je retirer ma commande à Bordeaux ?', 'Oui, sans frais d’envoi. Nous convenons du créneau avec vous après la commande.'],
+    ['La boîte cadeau est-elle disponible pour tous les articles ?', 'Elle est proposée en option sur les tapis, pour 4 €.'],
+    ['Quelles sont les dimensions du tote bag ?', '54 cm de largeur, 35 cm de hauteur et des anses de 30 cm.'],
+    ['Comment vous contacter ?', 'En message privé sur Instagram, @am.modestya.'],
+  ];
+  return (
+    <section className="page narrow">
+      <h1>Questions fréquentes</h1>
+      {questions.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
+    </section>
+  );
+}
+
+export function Thanks({ number }) {
+  return (
+    <section className="page narrow center">
+      <h1>Merci pour votre commande</h1>
+      {number && <p>Votre numéro de commande est <b>{number}</b>. Notez-le.</p>}
+      <p><Link className="btn" to="/">Retour à l’accueil</Link></p>
+    </section>
+  );
+}

@@ -1,0 +1,182 @@
+// Paiement par Stripe Checkout (carte et Apple Pay).
+// Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
+import { GIFT_CENTS } from '../src/cart.js';
+
+const json = (body, status = 200) => Response.json(body, { status });
+const fail = (error, status = 400) => json({ error }, status);
+
+export const shippingCents = (env) => (/^\d+$/.test(env.SHIPPING_CENTS ?? '') ? Number(env.SHIPPING_CENTS) : null);
+export const paymentsOn = (env) => Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
+
+async function stripe(env, path, params) {
+  const r = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(params),
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error?.message ?? `Stripe ${r.status}`);
+  return data;
+}
+
+// Regroupe les lignes identiques et refuse tout ce qui n'a pas la forme attendue.
+function readItems(items) {
+  if (!Array.isArray(items) || items.length === 0 || items.length > 20) return null;
+  const lines = new Map();
+  for (const l of items) {
+    if (typeof l?.id !== 'string' || !Number.isInteger(l.qty) || l.qty < 1 || l.qty > 20) return null;
+    const key = `${l.id}|${Boolean(l.gift)}`;
+    lines.set(key, { id: l.id, gift: Boolean(l.gift), qty: (lines.get(key)?.qty ?? 0) + l.qty });
+  }
+  return [...lines.values()];
+}
+
+export async function checkout(request, env) {
+  if (!paymentsOn(env)) return fail('Le paiement en ligne ouvre bientôt.', 503);
+  const body = await request.json().catch(() => null);
+  const items = readItems(body?.items);
+  const delivery = body?.delivery;
+  if (!items || !['relay', 'pickup'].includes(delivery)) return fail('Panier invalide.');
+  const shipping = delivery === 'relay' ? shippingCents(env) : 0;
+  if (shipping === null) return fail('L’envoi en point relais ouvre bientôt. Le retrait à Bordeaux est disponible.', 503);
+
+  const { results } = await env.DB.prepare('SELECT id, product, name, price_cents FROM variants WHERE active = 1').all();
+  const lines = [];
+  for (const item of items) {
+    const p = results.find((x) => x.id === item.id);
+    if (!p) return fail('Un article du panier n’est plus en vente.');
+    const gift = item.gift && p.product === 'tapis';
+    lines.push({
+      ...item,
+      gift,
+      unit: p.price_cents + (gift ? GIFT_CENTS : 0),
+      name: `${p.product === 'tapis' ? `Tapis ${p.name.toLowerCase()}` : `Tote bag ${p.name}`}${gift ? ' avec boîte cadeau' : ''}`,
+    });
+  }
+
+  const number = `AM-${crypto.randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`;
+  const total = lines.reduce((sum, l) => sum + l.qty * l.unit, shipping);
+  const expires = Math.floor(Date.now() / 1000) + 31 * 60; // Stripe impose 30 minutes au minimum
+
+  // Tout ou rien : la contrainte stock >= 0 annule la réservation si un article manque.
+  try {
+    await env.DB.batch([
+      ...lines.map((l) => env.DB.prepare('UPDATE variants SET stock = stock - ?1 WHERE id = ?2').bind(l.qty, l.id)),
+      env.DB.prepare(
+        "INSERT INTO orders (number, email, delivery, payment, status, total_cents, shipping_cents, expires_at) VALUES (?1, '', ?2, 'card', 'reserved', ?3, ?4, ?5)"
+      ).bind(number, delivery, total, shipping, new Date(expires * 1000).toISOString()),
+      ...lines.map((l) =>
+        env.DB.prepare(
+          'INSERT INTO order_items (order_id, variant_id, quantity, unit_cents, gift_box) SELECT id, ?2, ?3, ?4, ?5 FROM orders WHERE number = ?1'
+        ).bind(number, l.id, l.qty, l.unit, l.gift ? 1 : 0)
+      ),
+    ]);
+  } catch (e) {
+    if (String(e.message).includes('CHECK')) return fail('Le stock vient de changer. Vérifiez votre panier.', 409);
+    throw e;
+  }
+
+  const origin = new URL(request.url).origin;
+  const params = {
+    mode: 'payment',
+    locale: 'fr',
+    'payment_method_types[0]': 'card', // Apple Pay en fait partie
+    success_url: `${origin}/merci?commande=${number}`,
+    cancel_url: `${origin}/catalogue?annule=${number}`,
+    expires_at: String(expires),
+    'metadata[order]': number,
+    'phone_number_collection[enabled]': 'true',
+  };
+  lines.forEach((l, i) => {
+    params[`line_items[${i}][quantity]`] = String(l.qty);
+    params[`line_items[${i}][price_data][currency]`] = 'eur';
+    params[`line_items[${i}][price_data][unit_amount]`] = String(l.unit);
+    params[`line_items[${i}][price_data][product_data][name]`] = l.name;
+  });
+  if (delivery === 'relay') {
+    Object.assign(params, {
+      'shipping_options[0][shipping_rate_data][type]': 'fixed_amount',
+      'shipping_options[0][shipping_rate_data][display_name]': 'Point relais Mondial Relay',
+      'shipping_options[0][shipping_rate_data][fixed_amount][amount]': String(shipping),
+      'shipping_options[0][shipping_rate_data][fixed_amount][currency]': 'eur',
+      'custom_fields[0][key]': 'relais',
+      'custom_fields[0][type]': 'text',
+      'custom_fields[0][label][type]': 'custom',
+      'custom_fields[0][label][custom]': 'Point relais souhaité (nom et ville)',
+    });
+  }
+
+  try {
+    const session = await stripe(env, 'checkout/sessions', params);
+    await env.DB.prepare('UPDATE orders SET stripe_session = ?1 WHERE number = ?2').bind(session.id, number).run();
+    return json({ url: session.url });
+  } catch (e) {
+    console.error(e);
+    await release(env, number);
+    return fail('Le paiement n’a pas pu démarrer. Réessayez.', 502);
+  }
+}
+
+// Rend le stock d'une commande encore réservée. Sans effet la deuxième fois.
+export async function release(env, number) {
+  const mine = "FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.number = ?1 AND o.status = 'reserved'";
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE variants SET stock = stock + (SELECT SUM(i.quantity) ${mine} AND i.variant_id = variants.id) WHERE id IN (SELECT i.variant_id ${mine})`
+    ).bind(number),
+    env.DB.prepare("UPDATE orders SET status = 'cancelled' WHERE number = ?1 AND status = 'reserved'").bind(number),
+  ]);
+}
+
+// Retour sans paiement : on ferme la session Stripe avant de rendre le stock.
+export async function cancel(request, env) {
+  const body = await request.json().catch(() => null);
+  if (!paymentsOn(env) || typeof body?.number !== 'string') return fail('Demande invalide.');
+  const order = await env.DB.prepare("SELECT stripe_session FROM orders WHERE number = ?1 AND status = 'reserved'").bind(body.number).first();
+  if (order?.stripe_session) {
+    try {
+      await stripe(env, `checkout/sessions/${encodeURIComponent(order.stripe_session)}/expire`, {});
+      await release(env, body.number);
+    } catch (e) {
+      console.error(e); // session déjà payée ou fermée : le webhook fait foi
+    }
+  }
+  return json({ ok: true });
+}
+
+export async function validSignature(payload, header, secret, now = Date.now() / 1000) {
+  const parts = (header ?? '').split(',').map((p) => p.split('='));
+  const t = parts.find(([k]) => k === 't')?.[1];
+  if (!t || Math.abs(now - Number(t)) > 300) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  for (const [k, v] of parts) {
+    if (k !== 'v1' || !/^[0-9a-f]{64}$/.test(v)) continue;
+    const signature = Uint8Array.from(v.match(/../g), (h) => parseInt(h, 16));
+    if (await crypto.subtle.verify('HMAC', key, signature, new TextEncoder().encode(`${t}.${payload}`))) return true;
+  }
+  return false;
+}
+
+export async function webhook(request, env) {
+  const payload = await request.text();
+  if (!paymentsOn(env) || !(await validSignature(payload, request.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET))) {
+    return fail('Signature invalide.');
+  }
+  const { type, data } = JSON.parse(payload);
+  const session = data.object;
+  const number = session.metadata?.order;
+  if (number && type === 'checkout.session.completed' && session.payment_status === 'paid') {
+    await env.DB.prepare(
+      "UPDATE orders SET status = 'paid', email = ?2, phone = ?3, relay_point = ?4 WHERE number = ?1 AND status = 'reserved'"
+    )
+      .bind(
+        number,
+        session.customer_details?.email ?? '',
+        session.customer_details?.phone ?? null,
+        session.custom_fields?.find((f) => f.key === 'relais')?.text?.value ?? null
+      )
+      .run();
+  }
+  if (number && type === 'checkout.session.expired') await release(env, number);
+  return json({ received: true });
+}

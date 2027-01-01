@@ -4,6 +4,8 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   "assets": { "not_found_handling": "single-page-application" },
+  // Frais d'envoi point relais en centimes (ex. "490" = 4,90 €). Vide = envoi fermé.
+  "vars": { "SHIPPING_CENTS": "" },
   "d1_databases": [
     {
       "binding": "DB",
