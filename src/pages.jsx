@@ -1,13 +1,11 @@
-import { lazy, Suspense, useState } from 'react';
-import { RUGS, GIFT_PHOTO, TOTE_PHOTOS, euros, stockText } from './data.js';
+import { useState } from 'react';
+import { RUGS, GIFT_PHOTO, euros, stockText } from './data.js';
 import { Rug3D } from './Rug3D.jsx';
 import { Gallery } from './Gallery.jsx';
+import { ToteView } from './ToteView.jsx';
 import { AddButton, BuyActions, GiftToggle, Swatches } from './Buy.jsx';
 import { canAdd } from './cart.js';
 import { Link } from './router.jsx';
-
-// La 3D du sac se charge à part, pour ne pas ralentir l'arrivée sur le site.
-const Tote3D = lazy(() => import('./Tote3D.jsx'));
 
 export function Home({ shop }) {
   const { find, cart, add, buy, color, setColor } = shop;
@@ -31,10 +29,8 @@ export function Home({ shop }) {
         </div>
       </section>
 
-      <section className="split" id="tote-3d">
-        <Suspense fallback={<img src="/img/tote-1.webp" alt="Tote bag rose Pray about it" />}>
-          <Tote3D />
-        </Suspense>
+      <section className="split">
+        <ToteView />
         <div>
           <h2>Le tote bag Pray about it</h2>
           <p>Un grand format pour vos essentiels : 54 cm sur 35, anses de 30 cm.</p>
@@ -61,7 +57,7 @@ function Card({ id, shop, photos, title, rug }) {
   const p = find(id);
   return (
     <article className="card" id={id}>
-      <Gallery key={String(gift)} photos={gift ? [GIFT_PHOTO, ...photos] : photos} />
+      {rug ? <Gallery key={String(gift)} photos={gift ? [GIFT_PHOTO, ...photos] : photos} /> : <ToteView />}
       <h2>{title}</h2>
       <BuyActions product={p} cart={cart} onAdd={() => add(p, gift)} onBuy={() => buy(p, gift)} />
       {rug && <GiftToggle on={gift} onChange={setGift} />}
@@ -75,7 +71,7 @@ export function Catalogue({ shop }) {
       <h1>Catalogue</h1>
       <div className="grid">
         {RUGS.map((r) => <Card key={r.id} id={r.id} shop={shop} photos={r.photos} title={`Tapis ${r.name.toLowerCase()}`} rug />)}
-        <Card id="tote" shop={shop} photos={TOTE_PHOTOS} title="Tote bag Pray about it" />
+        <Card id="tote" shop={shop} title="Tote bag Pray about it" />
       </div>
     </section>
   );
