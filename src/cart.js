@@ -1,5 +1,8 @@
 export const GIFT_CENTS = 400;
 export const GIFT_GRAMS = 400;
+export const FREE_TOTE_FROM = 8500; // un tote bag offert dès ce montant d'articles
+export const PROMOS = { BIENVENUE: 5 }; // code : pourcentage de remise sur les articles, une fois par cliente
+export const promoPrice = (unit, code) => Math.round((unit * (100 - (PROMOS[code] ?? 0))) / 100);
 
 // Grille Mondial Relay : "1000:599,2000:799" = jusqu'à 1 kg 5,99 €, jusqu'à 2 kg 7,99 €.
 export function parseGrid(text) {
@@ -57,3 +60,9 @@ export const totalCents = (cart, products) =>
     const p = products.find((x) => x.id === l.id);
     return p ? sum + l.qty * (p.price_cents + (l.gift ? GIFT_CENTS : 0)) : sum;
   }, 0);
+
+// Le tote bag offert, s'il y a droit et s'il en reste un en plus de ceux du panier.
+export function freeTote(cart, products) {
+  if (totalCents(cart, products) < FREE_TOTE_FROM) return null;
+  return products.find((p) => p.product === 'tote' && inCart(cart, p.id) < p.stock) ?? null;
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { euros } from './data.js';
-import { StockTab, StatsTab, SlotsTab, Settings, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
+import { ClientsTab, StockTab, StatsTab, SlotsTab, Settings, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
 import { slotText } from './data.js';
 
 // La connexion reste enregistrée sur l'appareil jusqu'à « Se déconnecter ».
@@ -14,9 +14,24 @@ const store = (v) => {
   return '';
 };
 
-const itemName = (i) => `${i.quantity} × ${i.product === 'tapis' ? 'Tapis' : 'Tote bag'} ${i.name}${i.gift_box ? ' (boîte cadeau)' : ''}`;
+const itemName = (i) => `${i.quantity} × ${i.product === 'tapis' ? 'Tapis' : 'Tote bag'} ${i.name}${i.gift_box === 1 ? ' (boîte cadeau)' : i.gift_box === 2 ? ' (offert)' : ''}`;
+const open = (o) => o.status === 'paid' || o.status === 'to_collect';
+const FILTERS = [
+  ['all', 'Toutes', () => true],
+  ['todo', 'À préparer', (o) => open(o) && !o.prepared_at],
+  ['nolabel', 'Sans bordereau', (o) => o.status === 'paid' && o.delivery !== 'pickup' && !o.label_url && !o.tracking_number],
+  ['ready', 'Préparées', (o) => open(o) && !!o.prepared_at],
+  ['sent', 'Expédiées', (o) => o.status === 'shipped'],
+  ['done', 'Livrées', (o) => o.status === 'completed'],
+];
+// Où en est la commande, en un mot.
+const step = (o) => {
+  if (o.status === 'completed') return o.delivery === 'pickup' ? 'Remise' : 'Livrée';
+  if (o.status === 'shipped') return 'Expédiée';
+  if (o.prepared_at) return 'Préparée';
+  return o.status === 'to_collect' ? 'À préparer, à encaisser en espèces' : 'Payée, à préparer';
+};
 const MODES = { relay: 'Point relais', home: 'Domicile', pickup: 'Retrait à Bordeaux' };
-const STATES = { to_collect: ', à encaisser en espèces', shipped: ', expédiée', completed: ', remise' };
 
 export function Admin() {
   const [password, setPassword] = useState(() => store());
@@ -26,6 +41,8 @@ export function Admin() {
   const [busy, setBusy] = useState('');
   const [tab, setTab] = useState('orders');
   const newest = useRef(null);
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
 
   const call = useCallback(
     async (path, body) => {
@@ -80,10 +97,10 @@ export function Admin() {
     return () => clearInterval(timer);
   }, [password, load]);
 
-  const act = async (path, number) => {
+  const act = async (path, number, extra) => {
     setBusy(number);
     try {
-      await call(path, { number });
+      await call(path, { number, ...extra });
       await load();
     } catch (e) {
       setError(e.message);
@@ -120,22 +137,30 @@ export function Admin() {
       <p className="live" role="status"><i />{data.live} {data.live > 1 ? 'personnes' : 'personne'} sur le site en ce moment</p>
       <Alerts call={call} />
       <div className="tabs" role="tablist">
-        {[['orders', 'Commandes'], ['slots', 'Créneaux'], ['stock', 'Stock'], ['stats', 'Statistiques']].map(([id, name]) => (
+        {[['orders', 'Commandes'], ['clients', 'Clients'], ['slots', 'Créneaux'], ['stock', 'Stock'], ['stats', 'Stats']].map(([id, name]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>
         ))}
       </div>
       {error && <p role="alert">{error}</p>}
+      {tab === 'clients' && <ClientsTab call={call} />}
       {tab === 'slots' && <SlotsTab call={call} />}
       {tab === 'stock' && <StockTab call={call} />}
       {tab === 'stats' && <StatsTab call={call} />}
       {tab === 'orders' && (
         <>
       {!data.labels && <p>Les bordereaux automatiques attendent les identifiants Mondial Relay et l’adresse d’expédition dans Cloudflare.</p>}
+      <div className="filters">
+        {FILTERS.map(([id, name, match]) => (
+          <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name} <b>{data.orders.filter(match).length}</b></button>
+        ))}
+      </div>
+      <input type="search" aria-label="Chercher une commande" placeholder="Nom, numéro ou e-mail" value={search} onChange={(e) => setSearch(e.target.value)} />
       {data.orders.length === 0 && <p>Aucune commande payée pour le moment.</p>}
-      {data.orders.map((o) => (
+      {data.orders.filter(FILTERS.find(([id]) => id === filter)[2]).filter((o) => `${o.customer_name} ${o.number} ${o.email}`.toLowerCase().includes(search.trim().toLowerCase())).map((o) => (
         <article key={o.number}>
           <h2>{o.customer_name || o.email}</h2>
-          <p>{o.number}, {euros(o.total_cents)}, {MODES[o.delivery]}{STATES[o.status] ?? ''}</p>
+          <p><span className="step">{step(o)}</span></p>
+          <p>{o.number}, {new Date(`${o.created_at.replace(' ', 'T')}Z`).toLocaleDateString('fr-FR')}, {euros(o.total_cents)}, {MODES[o.delivery]}{o.promo ? `, code ${o.promo}` : ''}</p>
           {o.starts_at && <p><b>Retrait {slotText(o.starts_at)}</b>, {o.slot_status === 'confirmed' ? 'créneau validé' : 'à valider'}</p>}
           <p>{o.items.map(itemName).join(', ')}</p>
           <p>{o.delivery === 'relay' ? o.relay_point : o.delivery === 'home' ? `${o.street}, ${o.postcode} ${o.city}` : ''}</p>
@@ -143,6 +168,12 @@ export function Admin() {
           {o.tracking_number && <p>Suivi Mondial Relay : {o.tracking_number}</p>}
           {o.label_error && <p role="alert">Bordereau non créé : {o.label_error}</p>}
           <div className="actions">
+            {open(o) && (
+              <button className={o.prepared_at ? 'link' : 'btn'} disabled={busy === o.number} onClick={() => act('prepared', o.number, { done: !o.prepared_at })}>
+                {o.prepared_at ? 'Remettre à préparer' : 'Marquer préparée'}
+              </button>
+            )}
+            {o.status === 'shipped' && <button className="btn" disabled={busy === o.number} onClick={() => act('delivered', o.number)}>Marquer livrée et reçue</button>}
             {o.label_url && <a className="btn" href={o.label_url} target="_blank" rel="noreferrer">Imprimer le bordereau</a>}
             {data.labels && o.delivery !== 'pickup' && !o.label_url && o.status === 'paid' && (
               <button className="btn" disabled={busy === o.number} onClick={() => act('label', o.number)}>Créer le bordereau</button>
@@ -156,7 +187,10 @@ export function Admin() {
               </button>
             )}
             {o.delivery !== 'pickup' && o.status === 'paid' && (
-              <button className="link" disabled={busy === o.number} onClick={() => act('shipped', o.number)}>Marquer comme expédiée</button>
+              <button className="link" disabled={busy === o.number} onClick={() => {
+                const tracking = o.tracking_number ? '' : prompt('Numéro de suivi Mondial Relay (facultatif)');
+                if (tracking !== null) act('shipped', o.number, { tracking });
+              }}>Marquer comme expédiée</button>
             )}
             {o.status === 'to_collect' && (
               <button className="link" disabled={busy === o.number} onClick={() => confirm('Annuler cette réservation et remettre les articles en stock ?') && act('cancel', o.number)}>Annuler</button>

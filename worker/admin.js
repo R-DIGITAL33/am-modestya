@@ -28,6 +28,25 @@ async function stats(env) {
   return { total: await sales(''), month, funnel: { visit: n('visit'), cart: n('cart'), checkout: n('checkout'), paid: month.orders }, best };
 }
 
+// Une fiche par e-mail : acheteuses, comptes créés et inscrites à la newsletter.
+async function clients(env) {
+  const { results } = await env.DB.prepare(
+    `WITH bought AS (SELECT lower(email) AS email, MAX(id) AS last, COUNT(*) AS orders, SUM(total_cents) AS cents
+                     FROM orders WHERE status NOT IN ('reserved', 'cancelled') AND email != '' GROUP BY lower(email)),
+          everyone AS (SELECT email FROM bought UNION SELECT email FROM customers UNION SELECT email FROM subscribers)
+     SELECT e.email, o.customer_name AS name, o.phone, o.street, o.postcode, o.city, o.relay_point, o.created_at AS last_order,
+            IFNULL(b.orders, 0) AS orders, IFNULL(b.cents, 0) AS cents,
+            c.id IS NOT NULL AS account, s.email IS NOT NULL AS newsletter, c.profile
+     FROM everyone e LEFT JOIN bought b ON b.email = e.email LEFT JOIN orders o ON o.id = b.last
+     LEFT JOIN customers c ON c.email = e.email LEFT JOIN subscribers s ON s.email = e.email
+     ORDER BY b.last DESC, e.email LIMIT 1000`
+  ).all();
+  return results.map(({ profile, ...c }) => {
+    const p = JSON.parse(profile ?? '{}');
+    return { ...c, name: c.name ?? ([p.first, p.last].filter(Boolean).join(' ') || null), phone: c.phone ?? p.phone ?? null };
+  });
+}
+
 const digest = (v) => createHash('sha256').update(v).digest();
 
 export async function admin(request, env) {
@@ -38,14 +57,15 @@ export async function admin(request, env) {
   const route = `${request.method} ${new URL(request.url).pathname}`;
   if (route === 'GET /api/admin/orders') {
     const filter = "o.status NOT IN ('reserved', 'cancelled')";
-    const { results: orders } = await env.DB.prepare(`SELECT o.*, s.starts_at FROM orders o LEFT JOIN slots s ON s.id = o.slot_id WHERE ${filter} ORDER BY o.id DESC LIMIT 100`).all();
+    const { results: orders } = await env.DB.prepare(`SELECT o.*, s.starts_at FROM orders o LEFT JOIN slots s ON s.id = o.slot_id WHERE ${filter} ORDER BY o.id DESC LIMIT 300`).all();
     const { results: items } = await env.DB.prepare(
       `SELECT i.order_id, i.quantity, i.gift_box, v.product, v.name FROM order_items i JOIN variants v ON v.id = i.variant_id
-       WHERE i.order_id IN (SELECT o.id FROM orders o WHERE ${filter} ORDER BY o.id DESC LIMIT 100)`
+       WHERE i.order_id IN (SELECT o.id FROM orders o WHERE ${filter} ORDER BY o.id DESC LIMIT 300)`
     ).all();
     return Response.json({ live: await liveCount(env), labels: labelsOn(env), orders: orders.map((o) => ({ ...o, items: items.filter((i) => i.order_id === o.id) })) });
   }
 
+  if (route === 'GET /api/admin/clients') return Response.json(await clients(env));
   if (route === 'GET /api/admin/check') return Response.json(await check(env));
   if (route === 'GET /api/admin/stats') return Response.json(await stats(env));
   if (route === 'GET /api/admin/products') {
@@ -96,8 +116,16 @@ export async function admin(request, env) {
   const { number } = body;
   if (typeof number !== 'string') return bad('Demande invalide.');
   if (route === 'POST /api/admin/label') await makeLabel(env, number);
-  else if (route === 'POST /api/admin/shipped') {
-    await env.DB.prepare("UPDATE orders SET status = 'shipped' WHERE number = ?1 AND status = 'paid'").bind(number).run();
+  else if (route === 'POST /api/admin/prepared') {
+    await env.DB.prepare("UPDATE orders SET prepared_at = ?2 WHERE number = ?1 AND status IN ('paid', 'to_collect')")
+      .bind(number, body.done === false ? null : new Date().toISOString()).run();
+  } else if (route === 'POST /api/admin/shipped') {
+    // Le numéro de suivi saisi à la main sert quand le bordereau a été fait hors du site.
+    const tracking = String(body.tracking ?? '').replace(/[^0-9A-Za-z]/g, '').slice(0, 30) || null;
+    await env.DB.prepare("UPDATE orders SET status = 'shipped', tracking_number = COALESCE(tracking_number, ?2) WHERE number = ?1 AND status = 'paid' AND delivery != 'pickup'")
+      .bind(number, tracking).run();
+  } else if (route === 'POST /api/admin/delivered') {
+    await env.DB.prepare("UPDATE orders SET status = 'completed' WHERE number = ?1 AND status = 'shipped'").bind(number).run();
   } else if (route === 'POST /api/admin/confirm') {
     await env.DB.prepare("UPDATE orders SET slot_status = 'confirmed' WHERE number = ?1 AND slot_id IS NOT NULL").bind(number).run();
   } else if (route === 'POST /api/admin/collected') {

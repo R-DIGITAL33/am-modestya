@@ -115,6 +115,7 @@ export function Faq({ shop }) {
     ['Combien coûte la livraison ?', `Les colis partent avec Mondial Relay, en point relais ou à votre domicile. Les frais suivent le tarif de Mondial Relay selon le poids du colis, sans marge de notre part${grid ? ` : à partir de ${euros(grid[0][1])}` : ''}. Le montant exact s’affiche dans le panier, avant le paiement.`],
     ['Comment choisir mon point relais ?', 'Saisissez votre code postal dans le panier : les points relais les plus proches vous sont proposés.'],
     ['Puis-je retirer ma commande à Bordeaux ?', 'Oui, sans frais d’envoi. Choisissez un créneau dans le panier, puis payez par carte en ligne ou en espèces au retrait. Nous vous confirmons le lieu.'],
+    ['Y a-t-il un cadeau ?', 'Un tote bag est offert dès 85 € d’articles, dans la limite du stock.'],
     ['La boîte cadeau est-elle disponible pour tous les articles ?', 'Elle est proposée en option sur les tapis, pour 4 €.'],
     ['Quelles sont les dimensions du tote bag ?', '54 cm de largeur, 35 cm de hauteur et des anses de 30 cm.'],
     ['Comment vous contacter ?', 'En message privé sur Instagram, @am.modestya.'],
@@ -133,6 +134,7 @@ export function Thanks({ number, cash }) {
       <h1>Merci pour votre commande</h1>
       {number && <p>Votre numéro de commande est <b>{number}</b>. Notez-le.</p>}
       {cash && <p>Vos articles sont réservés. Vous les réglez en espèces au retrait ; nous vous confirmons le créneau et le lieu.</p>}
+      <p><Link className="link" to="/compte">Suivre mes commandes</Link></p>
       <p><Link className="btn" to="/">Retour à l’accueil</Link></p>
     </section>
   );

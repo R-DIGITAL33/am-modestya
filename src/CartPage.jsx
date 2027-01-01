@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { GIFT_CENTS, add, canAdd, cartGrams, removeOne, shippingFor, totalCents } from './cart.js';
+import { FREE_TOTE_FROM, GIFT_CENTS, PROMOS, add, canAdd, cartGrams, freeTote, promoPrice, removeOne, shippingFor, totalCents } from './cart.js';
+import { loadAccount } from './Account.jsx';
 import { RUGS, TOTE_PHOTOS, euros, label, slotText } from './data.js';
 import { Link } from './router.jsx';
 import { StreetField, useTowns } from './address.jsx';
@@ -133,7 +134,40 @@ export function CartPage({ cart, setCart, find, products, config }) {
     return () => removeEventListener('pageshow', back);
   }, []);
 
-  const grams = cartGrams(cart, products) + (config.packaging_grams ?? 0);
+  // Code promo : celui de la fenêtre de bienvenue est proposé tout prêt.
+  const [promo, setPromo] = useState(() => {
+    try {
+      return localStorage.getItem('am-promo') ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [typedCode, setTypedCode] = useState('');
+  const [codeError, setCodeError] = useState('');
+  const applyCode = () => {
+    const code = typedCode.trim().toUpperCase();
+    if (!Object.hasOwn(PROMOS, code)) return setCodeError('Ce code n’existe pas.');
+    setCodeError('');
+    setPromo(code);
+  };
+  const dropCode = () => {
+    setPromo('');
+    setError('');
+    try {
+      localStorage.removeItem('am-promo');
+    } catch {
+      // stockage indisponible
+    }
+  };
+  // Cliente connectée : ses coordonnées sont déjà remplies.
+  useEffect(() => {
+    loadAccount()
+      .then(({ customer: c }) => c && setCustomer((now) => (now.first || now.street ? now : { email: c.email, ...c.profile })))
+      .catch(() => {});
+  }, []);
+
+  const offered = freeTote(cart, products);
+  const grams = cartGrams(offered ? [...cart, { id: offered.id, qty: 1 }] : cart, products) + (config.packaging_grams ?? 0);
   const costs = { relay: shippingFor(grams, config.shipping_grid), home: shippingFor(grams, config.home_grid), pickup: 0 };
   const grids = { relay: config.shipping_grid, home: config.home_grid };
   const shipping = costs[delivery];
@@ -142,6 +176,14 @@ export function CartPage({ cart, setCart, find, products, config }) {
   const needSlot = delivery === 'pickup' && slots.length > 0 && !slots.some((s) => s.id === slot);
   const ready = cash || (config.payments && shipping !== null);
   const subtotal = totalCents(cart, products);
+  const discount = !promo ? 0 : cart.reduce((sum, l) => {
+    const p = products.find((x) => x.id === l.id);
+    if (!p) return sum;
+    const unit = p.price_cents + (l.gift ? GIFT_CENTS : 0);
+    return sum + l.qty * (unit - promoPrice(unit, promo));
+  }, 0);
+  const total = subtotal - discount + (shipping ?? 0);
+  const hasTote = products.some((p) => p.product === 'tote' && p.stock > 0);
   const count = cart.reduce((n, l) => n + l.qty, 0);
 
   const change = (values) => setCustomer((c) => ({ ...c, ...values }));
@@ -173,11 +215,11 @@ export function CartPage({ cart, setCart, find, products, config }) {
     </label>
   );
 
-  const order = async (express) => {
+  const order = async (express, method) => {
     setSending(true);
     setError('');
     try {
-      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, payment: cash ? 'cash' : 'card' }) });
+      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, promo: promo || undefined, payment: method ?? (cash ? 'cash' : 'card') }) });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
       // Si la cliente revient sans payer, ce numéro sert à libérer les articles réservés.
@@ -191,6 +233,10 @@ export function CartPage({ cart, setCart, find, products, config }) {
       setError(e.message || 'Le paiement n’a pas pu démarrer. Réessayez.');
       setSending(false);
     }
+  };
+  // PayPal : le formulaire doit être rempli, Stripe ne redemande pas l'adresse.
+  const payPal = (e) => {
+    if (e.currentTarget.form.reportValidity()) order(false, 'paypal');
   };
   const pay = (e) => {
     e.preventDefault();
@@ -213,6 +259,12 @@ export function CartPage({ cart, setCart, find, products, config }) {
       <h1>Votre panier</h1>
       <form onSubmit={pay}>
         <div className="steps">
+          {hasTote && (
+            <div className="reward" role="status">
+              <p>{offered ? <b>Un tote bag vous est offert.</b> : subtotal >= FREE_TOTE_FROM ? 'Dès 85 €, un tote bag est offert dans la limite du stock.' : <>Plus que <b>{euros(FREE_TOTE_FROM - subtotal)}</b> pour un tote bag offert.</>}</p>
+              <progress max={FREE_TOTE_FROM} value={Math.min(subtotal, FREE_TOTE_FROM)} aria-label="Progression vers le tote bag offert" />
+            </div>
+          )}
           <ul className="items">
             {cart.map((l) => {
               const p = find(l.id);
@@ -233,6 +285,13 @@ export function CartPage({ cart, setCart, find, products, config }) {
                 </li>
               );
             })}
+            {offered && (
+              <li>
+                <img src={TOTE_PHOTOS[0][0]} alt="" />
+                <div><b>{label(offered)}</b><small>offert dès 85 €</small></div>
+                <span>Offert</span>
+              </li>
+            )}
           </ul>
 
           <fieldset className="modes">
@@ -276,8 +335,11 @@ export function CartPage({ cart, setCart, find, products, config }) {
 
           {config.payments && !cash && (
             <div className="express">
-              <WalletButton disabled={shipping === null || needRelay || needSlot || sending} onClick={() => order(true)} />
-              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : `Avec ${applePay ? 'Apple' : 'Google'} Pay, vos coordonnées se remplissent toutes seules.`}</small>
+              <div className="buttons">
+                <WalletButton disabled={!!promo || shipping === null || needRelay || needSlot || sending} onClick={() => order(true)} />
+                <button type="button" className="paypal" disabled={shipping === null || needRelay || needSlot || sending} onClick={payPal}>PayPal</button>
+              </div>
+              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : promo ? 'Avec un code promo, remplissez vos coordonnées puis payez.' : `Avec ${applePay ? 'Apple' : 'Google'} Pay, vos coordonnées se remplissent toutes seules. Avec PayPal, remplissez-les ci-dessous.`}</small>
               <p>ou remplissez vos coordonnées</p>
             </div>
           )}
@@ -302,19 +364,30 @@ export function CartPage({ cart, setCart, find, products, config }) {
           <h2>Récapitulatif</h2>
           <dl>
             <div><dt>{count} article{count > 1 ? 's' : ''}</dt><dd>{euros(subtotal)}</dd></div>
+            {discount > 0 && <div><dt>Code {promo}</dt><dd>−{euros(discount)}</dd></div>}
             <div><dt>Livraison</dt><dd>{price(delivery)}</dd></div>
-            <div className="total"><dt>Total</dt><dd>{euros(subtotal + (shipping ?? 0))}</dd></div>
+            <div className="total"><dt>Total</dt><dd>{euros(total)}</dd></div>
           </dl>
+          {promo ? (
+            <button type="button" className="link" onClick={dropCode}>Retirer le code {promo}</button>
+          ) : (
+            <div className="code">
+              <input aria-label="Code promo" placeholder="Code promo" value={typedCode} onChange={(e) => setTypedCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), applyCode())} />
+              <button type="button" className="btn ghost" onClick={applyCode}>Appliquer</button>
+            </div>
+          )}
+          {codeError && <p role="alert">{codeError}</p>}
           {delivery === 'relay' && relay && <p className="chosen">Point relais : {relay.name}</p>}
           </div>
           <div className="paybar">
-            <span>{euros(subtotal + (shipping ?? 0))}</span>
+            <span>{euros(total)}</span>
             <button className="btn" disabled={!ready || needRelay || needSlot || sending}>
               {needSlot ? 'Choisissez un créneau' : !ready ? 'Paiement bientôt disponible' : needRelay ? 'Choisissez un point relais' : sending ? 'Un instant…' : cash ? 'Réserver' : 'Payer'}
             </button>
           </div>
           {error && <p role="alert">{error}</p>}
           <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Paiement sécurisé par Stripe : carte, Apple Pay, Google Pay ou PayPal.'}</p>
+          <Link className="link" to="/compte">Mon compte et mes commandes</Link>
           <Link className="link" to="/catalogue">Continuer mes achats</Link>
         </div>
       </form>

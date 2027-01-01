@@ -8,11 +8,13 @@ import '@fontsource/jost/500.css';
 import { add, fitToStock } from './cart.js';
 import { CartPage } from './CartPage.jsx';
 import { Admin } from './Admin.jsx';
+import { Account } from './Account.jsx';
+import { CookieBanner, Welcome, useConsent } from './Popups.jsx';
 import { Home, Catalogue, About, Faq, Thanks } from './pages.jsx';
 import { Link, go, usePath } from './router.jsx';
 import './style.css';
 
-const PAGES = [['/', 'Accueil'], ['/catalogue', 'Catalogue'], ['/qui-sommes-nous', 'Qui sommes-nous'], ['/faq', 'FAQ']];
+const PAGES = [['/', 'Accueil'], ['/catalogue', 'Catalogue'], ['/qui-sommes-nous', 'Qui sommes-nous'], ['/faq', 'FAQ'], ['/compte', 'Mon compte']];
 
 // Panier gardé sur l'appareil.
 function useSaved(key) {
@@ -66,11 +68,13 @@ function App() {
   const [color, setColor] = useState('tapis-rose');
   const [menu, setMenu] = useState(false);
   const [cart, setCart] = useSaved('am-cart');
-  useEffect(() => track('visit'), []);
+  const [consent, setConsent] = useConsent();
+  // Les visites ne sont comptées qu'avec l'accord donné dans le bandeau.
+  useEffect(() => { if (consent === 'yes') track('visit'); }, [consent]);
 
   // Signale la visite en cours tant que la page est affichée (identifiant au hasard, sans cookie).
   useEffect(() => {
-    if (path === '/admin') return;
+    if (path === '/admin' || consent !== 'yes') return;
     const beat = () => {
       if (document.visibilityState !== 'visible') return;
       try {
@@ -88,7 +92,7 @@ function App() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', beat);
     };
-  }, [path === '/admin']);
+  }, [path === '/admin', consent]);
   const params = new URLSearchParams(location.search);
 
   // Le stock est relu toutes les 30 secondes.
@@ -133,11 +137,11 @@ function App() {
     payments: config.payments,
     loaded: products.length > 0,
     add: (p, gift) => {
-      track('cart');
+      if (consent === 'yes') track('cart');
       setCart((c) => add(c, p, gift));
     },
     buy: (p, gift) => {
-      track('cart');
+      if (consent === 'yes') track('cart');
       setCart((c) => add(c, p, gift));
       go('/panier');
     },
@@ -149,6 +153,7 @@ function App() {
     '/faq': <Faq shop={shop} />,
     '/panier': <CartPage cart={cart} setCart={setCart} find={find} products={products} config={config} />,
     '/merci': <Thanks number={params.get('commande')} cash={params.has('especes')} />,
+    '/compte': <Account />,
     '/admin': <Admin />,
   }[path] ?? <Home shop={shop} />;
 
@@ -173,6 +178,9 @@ function App() {
         <p>AM Modestya</p>
         <a href="https://www.instagram.com/am.modestya/" target="_blank" rel="noreferrer">Instagram @am.modestya</a>
       </footer>
+
+      {path !== '/admin' && consent === null && <CookieBanner onChoose={setConsent} />}
+      {consent !== null && ['/', '/catalogue', '/qui-sommes-nous', '/faq'].includes(path) && <Welcome />}
 
     </>
   );

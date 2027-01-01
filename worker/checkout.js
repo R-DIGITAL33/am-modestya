@@ -1,6 +1,7 @@
 // Paiement par Stripe Checkout (carte et Apple Pay).
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
-import { GIFT_CENTS, GIFT_GRAMS, cartGrams, parseGrid, shippingFor } from '../src/cart.js';
+import { GIFT_CENTS, GIFT_GRAMS, PROMOS, cartGrams, freeTote, parseGrid, promoPrice, shippingFor } from '../src/cart.js';
+import { customerFrom } from './account.js';
 import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
 import { notifySale, saleMessage } from './push.js';
 import { count } from './events.js';
@@ -70,8 +71,9 @@ export async function checkout(request, env, ctx) {
   // Les espèces ne sont possibles qu'au retrait, sur un créneau.
   const cash = body.payment === 'cash' && delivery === 'pickup';
   if (!cash && !paymentsOn(env)) return fail('Le paiement en ligne ouvre bientôt.', 503);
+  const paypal = body.payment === 'paypal';
   // Paiement express : nom, e-mail, téléphone et adresse viennent d'Apple Pay ou Google Pay, chez Stripe.
-  const express = body.express === true && !cash;
+  const express = body.express === true && !cash && !paypal;
   const customer = express
     ? { name: null, email: '', phone: null, street: null, postcode: null, city: null }
     : readCustomer(body.customer, delivery);
@@ -100,7 +102,15 @@ export async function checkout(request, env, ctx) {
       .bind(customer.phone, customer.email).first();
     if (n >= 2) return fail('Vous avez déjà deux réservations à retirer. Payez par carte ou retirez-les d’abord.', 429);
   }
-  const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, weight_grams FROM variants WHERE active = 1').all();
+  const promo = String(body.promo ?? '').trim().toUpperCase() || null;
+  if (promo) {
+    if (!Object.hasOwn(PROMOS, promo)) return fail('Ce code promo n’existe pas.');
+    if (express) return fail('Avec un code promo, remplissez vos coordonnées puis appuyez sur « Payer ».');
+    const used = await env.DB.prepare("SELECT 1 FROM orders WHERE lower(email) = lower(?1) AND promo = ?2 AND status NOT IN ('reserved', 'cancelled')")
+      .bind(customer.email, promo).first();
+    if (used) return fail('Ce code a déjà été utilisé avec cet e-mail.');
+  }
+  const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, weight_grams, stock FROM variants WHERE active = 1').all();
   const lines = [];
   for (const item of items) {
     const p = results.find((x) => x.id === item.id);
@@ -114,6 +124,17 @@ export async function checkout(request, env, ctx) {
       name: `${p.product === 'tapis' ? `Tapis ${p.name.toLowerCase()}` : `Tote bag ${p.name}`}${gift ? ' avec boîte cadeau' : ''}`,
     });
   }
+
+  // Le tote offert se calcule sur le prix des articles, avant le code promo.
+  const offered = freeTote(lines, results);
+  let discount = 0;
+  for (const l of lines) {
+    const unit = promo ? promoPrice(l.unit, promo) : l.unit;
+    discount += (l.unit - unit) * l.qty;
+    l.unit = unit;
+    if (promo) l.name += ` (code ${promo})`;
+  }
+  if (offered) lines.push({ id: offered.id, gift: false, free: true, qty: 1, unit: 0, weight_grams: offered.weight_grams, name: `Tote bag ${offered.name} offert` });
 
   // Les frais d'envoi suivent le poids du colis, selon la grille Mondial Relay.
   const grams = cartGrams(lines, results) + (delivery === 'pickup' ? 0 : Number(env.PACKAGING_GRAMS ?? 0));
@@ -143,13 +164,24 @@ export async function checkout(request, env, ctx) {
       ...lines.map((l) =>
         env.DB.prepare(
           'INSERT INTO order_items (order_id, variant_id, quantity, unit_cents, gift_box) SELECT id, ?2, ?3, ?4, ?5 FROM orders WHERE number = ?1'
-        ).bind(number, l.id, l.qty, l.unit, l.gift ? 1 : 0)
+        ).bind(number, l.id, l.qty, l.unit, l.free ? 2 : l.gift ? 1 : 0)
       ),
     ]);
   } catch (e) {
     if (String(e.message).includes('NOT NULL')) return fail('Ce créneau vient d’être complété. Choisissez-en un autre.', 409);
     if (String(e.message).includes('CHECK')) return fail('Le stock vient de changer. Vérifiez votre panier.', 409);
     throw e;
+  }
+
+  const who = await customerFrom(request, env);
+  if (who || promo) {
+    await env.DB.prepare('UPDATE orders SET customer_id = ?2, promo = ?3, discount_cents = ?4 WHERE number = ?1').bind(number, who?.id ?? null, promo, discount).run();
+  }
+  if (who && !express) {
+    // Les coordonnées saisies préremplissent la prochaine commande.
+    const { first, last, email, phone: tel, street, postcode, city } = body.customer ?? {};
+    await env.DB.prepare('UPDATE customers SET profile = ?2 WHERE id = ?1')
+      .bind(who.id, JSON.stringify({ first, last, email, phone: tel, street, postcode, city }).slice(0, 600)).run();
   }
 
   const origin = new URL(request.url).origin;
@@ -165,8 +197,8 @@ export async function checkout(request, env, ctx) {
   const params = {
     mode: 'payment',
     locale: 'fr',
-    'allowed_payment_method_types[0]': 'card', // carte, dont Apple Pay et Google Pay
-    'allowed_payment_method_types[1]': 'paypal', // affiché si PayPal est activé dans Stripe
+    // Bouton PayPal : PayPal seul. Sinon carte (dont Apple Pay et Google Pay), et PayPal s'il est activé dans Stripe.
+    ...(paypal ? { 'allowed_payment_method_types[0]': 'paypal' } : { 'allowed_payment_method_types[0]': 'card', 'allowed_payment_method_types[1]': 'paypal' }),
     success_url: `${origin}/merci?commande=${number}`,
     cancel_url: `${origin}/panier?annule=${number}`,
     expires_at: String(expires),
@@ -177,7 +209,8 @@ export async function checkout(request, env, ctx) {
     if (delivery === 'home') params['shipping_address_collection[allowed_countries][0]'] = 'FR';
     if (delivery === 'relay') params.billing_address_collection = 'required';
   } else params.customer_email = customer.email;
-  lines.forEach((l, i) => {
+  if (offered) params['custom_text[submit][message]'] = 'Un tote bag offert est ajouté à votre commande.';
+  lines.filter((l) => !l.free).forEach((l, i) => {
     params[`line_items[${i}][quantity]`] = String(l.qty);
     params[`line_items[${i}][price_data][currency]`] = 'eur';
     params[`line_items[${i}][price_data][unit_amount]`] = String(l.unit);
@@ -204,7 +237,7 @@ export async function checkout(request, env, ctx) {
   try {
     // Si Stripe refuse PayPal (pas activé), la carte reste possible : aucune vente bloquée.
     const session = await stripe(env, 'checkout/sessions', params).catch((e) => {
-      if (!/paypal/i.test(e.message)) throw e;
+      if (paypal || !/paypal/i.test(e.message)) throw e;
       delete params['allowed_payment_method_types[1]'];
       return stripe(env, 'checkout/sessions', params);
     });
@@ -216,6 +249,7 @@ export async function checkout(request, env, ctx) {
     await release(env, number);
     // Pendant les essais, la raison s'affiche ; en vente réelle, elle reste dans les journaux.
     const why = env.STRIPE_SECRET_KEY.includes('_live_') ? ' Réessayez.' : ` (${stripeReason(e)})`;
+    if (paypal) return fail(`PayPal n’est pas disponible pour le moment. Payez par carte.${env.STRIPE_SECRET_KEY.includes('_live_') ? '' : why}`, 502);
     return fail(`Le paiement n’a pas pu démarrer.${why}`, 502);
   }
 }

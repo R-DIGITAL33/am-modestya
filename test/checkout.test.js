@@ -8,7 +8,7 @@ import worker from '../worker/index.js';
 // Imite D1 avec SQLite en mémoire, à partir des vraies migrations.
 function d1() {
   const db = new DatabaseSync(':memory:');
-  for (const f of ['0001_init', '0002_telephone', '0003_poids', '0004_livraison', '0005_admin', '0006_direct']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  for (const f of ['0001_init', '0002_telephone', '0003_poids', '0004_livraison', '0005_admin', '0006_direct', '0007_clients']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const prepare = (sql, args = []) => ({
     bind: (...a) => prepare(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
@@ -127,4 +127,47 @@ test('sans clé Stripe ou sans tarif d’envoi, rien n’est réservé', async (
   assert.equal((await pay({ ...env, STRIPE_SECRET_KEY: '' }, [{ id: 'tote', qty: 1 }])).status, 503);
   assert.equal((await pay({ ...env, SHIPPING_GRID: '' }, [{ id: 'tote', qty: 1 }])).status, 503);
   assert.equal(stock(env, 'tote'), 30);
+});
+
+const items = (env) => env.DB.db.prepare('SELECT variant_id, quantity, unit_cents, gift_box FROM order_items ORDER BY gift_box, variant_id').all();
+
+test('dès 85 € d’articles, un tote bag offert est ajouté et sort du stock', async () => {
+  const env = setup();
+  fakeStripe();
+  const before = stock(env, 'tote');
+  await pay(env, [{ id: 'tapis-rose', qty: 3 }], 'pickup');
+  assert.equal(stock(env, 'tote'), before - 1);
+  assert.equal(order(env).total_cents, 3 * 2900);
+  assert.ok(items(env).some((i) => i.variant_id === 'tote' && i.gift_box === 2 && i.unit_cents === 0));
+  assert.equal(sent.get('line_items[1][quantity]'), null); // rien à 0 € envoyé à Stripe
+});
+
+test('code BIENVENUE : 5 % une seule fois par e-mail', async () => {
+  const env = setup();
+  fakeStripe();
+  const buy = () => worker.fetch(post('/api/checkout', JSON.stringify({ delivery: 'pickup', items: [{ id: 'tapis-rose', qty: 1 }], customer, promo: 'bienvenue' })), env);
+  assert.equal((await buy()).status, 200);
+  assert.equal(order(env).total_cents, 2755);
+  env.DB.db.prepare("UPDATE orders SET status = 'paid'").run();
+  assert.equal((await buy()).status, 400);
+});
+
+test('espace client : inscription, connexion, et seules ses commandes', async () => {
+  const env = setup();
+  fakeStripe();
+  const call = (path, body, cookie) => worker.fetch(new Request(`https://boutique.test/api/${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: cookie ? { cookie } : {} }), env);
+  await pay(env, [{ id: 'tote', qty: 1 }], 'pickup'); // commande d’une inconnue au même e-mail
+  env.DB.db.prepare("UPDATE orders SET status = 'paid'").run();
+  const signup = await call('account/signup', { email: 'A@b.fr', password: 'motdepasse1' });
+  const cookie = signup.headers.get('set-cookie').split(';')[0];
+  assert.match(signup.headers.get('set-cookie'), /HttpOnly.*Secure/);
+  assert.equal((await (await call('account', null, cookie)).json()).orders.length, 0);
+  await worker.fetch(new Request('https://boutique.test/api/checkout', { method: 'POST', headers: { cookie }, body: JSON.stringify({ delivery: 'pickup', items: [{ id: 'tote', qty: 1 }], customer }) }), env);
+  env.DB.db.prepare("UPDATE orders SET status = 'paid'").run();
+  assert.equal((await (await call('account', null, cookie)).json()).orders.length, 1);
+  assert.equal((await call('account/signup', { email: 'a@b.fr', password: 'motdepasse1' })).status, 409);
+  assert.equal((await call('account/login', { email: 'a@b.fr', password: 'faux' })).status, 401);
+  assert.equal((await call('account/login', { email: 'a@b.fr', password: 'motdepasse1' })).status, 200);
+  await call('account/logout', {}, cookie);
+  assert.equal((await (await call('account', null, cookie)).json()).customer, null);
 });

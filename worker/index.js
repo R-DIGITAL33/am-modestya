@@ -1,6 +1,7 @@
 import { checkout, cancel, webhook, paymentsOn, shippingGrid, homeGrid } from './checkout.js';
 import { relaySearchOn, searchRelays } from './mondialrelay.js';
 import { admin } from './admin.js';
+import { account } from './account.js';
 import { openSlots } from './slots.js';
 import { count, ping } from './events.js';
 
@@ -32,6 +33,7 @@ export default {
       }
     }
     if (pathname.startsWith('/api/admin/')) return admin(request, env);
+    if (pathname === '/api/newsletter' || pathname === '/api/account' || pathname.startsWith('/api/account/')) return account(request, env);
     if (route === 'GET /api/slots') return Response.json(await openSlots(env));
     if (route === 'POST /api/ping') {
       const id = await request.text();

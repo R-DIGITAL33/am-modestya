@@ -53,9 +53,19 @@ il s'imprime depuis `/admin`. Format A4 par défaut, `MR_LABEL_FORMAT=10x15` pou
 ## Appli admin (`/admin`)
 
 Commandes, stock, prix, visibilité des articles, statistiques et tunnel d'achat (compteurs
-anonymes, sans cookie). « Activer le son et les notifications » enregistre l'appareil : la
+anonymes, seulement après accord dans le bandeau). « Activer le son et les notifications » enregistre l'appareil : la
 notification part quand Stripe confirme un paiement. Sur iPhone (iOS 16.4 ou plus), ajouter
 d'abord la page à l'écran d'accueil et l'ouvrir depuis l'icône.
+
+## Clientes, offres et PayPal
+
+- `/compte` : inscription et connexion par e-mail et mot de passe. Aucun service d'e-mail n'est
+  branché : pas de « mot de passe oublié » ni d'envoi de newsletter (les adresses se copient depuis
+  l'onglet Clients de l'admin).
+- Tote bag offert dès 85 € d'articles (avant réduction, hors livraison), dans la limite du stock.
+- Code `BIENVENUE` : 5 % sur les articles, une fois par e-mail (`src/cart.js`).
+- PayPal passe par Stripe : à activer dans
+  [les moyens de paiement Stripe](https://dashboard.stripe.com/settings/payment_methods).
 
 ## Retrait à Bordeaux
 

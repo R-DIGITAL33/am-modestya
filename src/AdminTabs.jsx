@@ -244,3 +244,32 @@ export function StatsTab({ call }) {
     </>
   );
 }
+
+export function ClientsTab({ call }) {
+  const [list, setList] = useState(null);
+  const [search, setSearch] = useState('');
+  const [copied, setCopied] = useState('');
+  useEffect(() => {
+    call('clients').then(setList).catch(() => setList([]));
+  }, [call]);
+  if (!list) return <p role="status">Chargement…</p>;
+  const news = list.filter((c) => c.newsletter).map((c) => c.email);
+  const copy = () => navigator.clipboard.writeText(news.join(', ')).then(() => setCopied('Adresses copiées.'), () => setCopied(news.join(', ')));
+  const q = search.trim().toLowerCase();
+  return (
+    <>
+      <p>Clientes ayant commandé : {list.filter((c) => c.orders).length}. Inscrites à la newsletter : {news.length}.</p>
+      {news.length > 0 && <p><button className="btn" onClick={copy}>Copier les e-mails de la newsletter</button></p>}
+      {copied && <p role="status">{copied}</p>}
+      <input type="search" aria-label="Chercher une cliente" placeholder="Nom, e-mail, téléphone ou ville" value={search} onChange={(e) => setSearch(e.target.value)} />
+      {list.filter((c) => `${c.name} ${c.email} ${c.phone} ${c.city}`.toLowerCase().includes(q)).map((c) => (
+        <article key={c.email}>
+          <h2>{c.name || c.email}</h2>
+          <p><a href={`mailto:${c.email}`}>{c.email}</a>{c.phone && <>, <a href={`tel:${c.phone}`}>{c.phone}</a></>}</p>
+          {c.street ? <p>{c.street}, {c.postcode} {c.city}</p> : c.relay_point && <p>{c.relay_point}</p>}
+          <p>{c.orders ? `${c.orders} commande${c.orders > 1 ? 's' : ''}, ${euros(c.cents)}` : 'Pas encore de commande'}{c.account ? ', a un compte' : ''}{c.newsletter ? ', newsletter' : ''}</p>
+        </article>
+      ))}
+    </>
+  );
+}

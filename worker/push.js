@@ -58,11 +58,11 @@ export async function saleMessage(env, orderId) {
   const { results: items } = await env.DB.prepare(
     'SELECT i.quantity, i.gift_box, v.product, v.name FROM order_items i JOIN variants v ON v.id = i.variant_id WHERE i.order_id = ?1'
   ).bind(orderId).all();
-  const n = (product) => items.filter((i) => i.product === product).reduce((sum, i) => sum + i.quantity, 0);
+  const n = (product) => items.filter((i) => i.product === product && i.gift_box !== 2).reduce((sum, i) => sum + i.quantity, 0);
   const rugs = n('tapis');
   const totes = n('tote');
   const sold = [rugs && `${rugs} tapis`, totes && `${totes} tote bag${totes > 1 ? 's' : ''}`].filter(Boolean).join(' et ');
-  const detail = items.map((i) => `${i.quantity} × ${i.product === 'tapis' ? `Tapis ${i.name.toLowerCase()}` : `Tote bag ${i.name}`}${i.gift_box ? ' + boîte cadeau' : ''}`).join(', ');
+  const detail = items.map((i) => `${i.quantity} × ${i.product === 'tapis' ? `Tapis ${i.name.toLowerCase()}` : `Tote bag ${i.name}`}${i.gift_box === 1 ? ' + boîte cadeau' : i.gift_box === 2 ? ' (offert)' : ''}`).join(', ');
   return {
     title: `${sold} vendu${rugs + totes > 1 ? 's' : ''} · ${(order.total_cents / 100).toFixed(2).replace('.', ',')} €`,
     body: [detail, order.customer_name, order.payment === 'cash' && 'à encaisser au retrait'].filter(Boolean).join(' — '),
