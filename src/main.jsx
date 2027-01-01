@@ -8,17 +8,24 @@ import '@fontsource/jost/400.css';
 import { GIFT_CENTS, add, canAdd, removeOne, fitToStock, totalCents } from './cart.js';
 import { Hero, Story, Details } from './Story.jsx';
 import { useScrollProgress } from './scroll.js';
+import { Gallery } from './Gallery.jsx';
 import './style.css';
 
 const euros = (cents) => (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 ? 2 : 0 });
 
+const shots = (slug, name) => [1, 2, 3].map((n) => [`/img/${slug}-${n}.webp`, `Tapis de prière ${name}, photo ${n}`]);
+
 const RUGS = [
-  { id: 'tapis-rose', name: 'Rose', dot: '#f2bcc4', stage: '#f6dcdd', img: '/img/rose.webp' },
-  { id: 'tapis-vert', name: 'Vert', dot: '#bcd3b4', stage: '#dfe8d8', img: '/img/vert.webp' },
-  { id: 'tapis-creme', name: 'Crème', dot: '#f1e6c4', stage: '#f5edd2', img: '/img/creme.webp' },
-  { id: 'tapis-bleu', name: 'Bleu', dot: '#b5d3e0', stage: '#d9e8ee', img: '/img/bleu.webp' },
-  { id: 'tapis-violet', name: 'Violet', dot: '#c9b6e0', stage: '#e5dcef', img: null },
+  { id: 'tapis-rose', name: 'Rose', dot: '#d9b4b4', stage: '#f6dcdd', photos: shots('rose', 'rose') },
+  { id: 'tapis-vert', name: 'Vert', dot: '#a9b39a', stage: '#dfe8d8', photos: shots('vert', 'vert') },
+  { id: 'tapis-creme', name: 'Crème', dot: '#ece2c6', stage: '#f5edd2', photos: shots('creme', 'crème') },
+  { id: 'tapis-bleu', name: 'Bleu', dot: '#b5d3e0', stage: '#d9e8ee', photos: [['/img/bleu.webp', 'Tapis de prière bleu']] },
+  { id: 'tapis-violet', name: 'Violet', dot: '#a89595', stage: '#e8dfe3', photos: shots('violet', 'violet') },
 ];
+
+const GIFT_PHOTO = ['/img/cadeau.webp', 'La boîte cadeau et son ruban rose, présentée avec un tapis rose'];
+
+const TOTE_PHOTOS = [1, 2, 3].map((n) => [`/img/tote-${n}.webp`, `Tote bag rose Pray about it, photo ${n}`]);
 
 // Panier et favoris gardés sur l'appareil.
 function useSaved(key) {
@@ -53,7 +60,7 @@ function Tote({ product, onAdd, disabled }) {
   return (
     <section className="tote" id="tote" ref={ref}>
       <p className="script" aria-hidden="true">Pray about it</p>
-      <img src="/img/tote.webp" alt="Tote bag rose brodé des mots Pray about it" />
+      <Gallery photos={TOTE_PHOTOS} />
       <div className="sheet">
         <h2>Le tote bag</h2>
         <p>Un grand format pour vos essentiels, dans un tissu résistant aux finitions soignées.</p>
@@ -125,11 +132,7 @@ function App() {
 
         <section className="collection" id="tapis" style={{ backgroundColor: look.stage }}>
           <h2>La collection</h2>
-          <div className="stage">
-            {look.img
-              ? <img key={color} src={look.img} alt={`Tapis de prière ${look.name.toLowerCase()}`} />
-              : <div className="soon">Le violet se dévoile bientôt</div>}
-          </div>
+          <Gallery key={`${color}-${gift}`} photos={gift ? [GIFT_PHOTO, ...look.photos] : look.photos} />
           <div className="buy">
             <div className="swatches" role="group" aria-label="Couleur">
               {RUGS.map((r) => (
@@ -141,6 +144,7 @@ function App() {
             </div>
             <p className="meta"><span>{rug ? euros(rug.price_cents) : '29 €'}</span><em>{stockText(rug)}</em></p>
             <label><input type="checkbox" checked={gift} onChange={(e) => setGift(e.target.checked)} /> Avec sa boîte cadeau, {euros(GIFT_CENTS)}</label>
+            {gift && <small>Boîte présentée ici avec un tapis rose.</small>}
             <button className="btn" disabled={!rug || !canAdd(cart, rug)} onClick={() => addToCart(rug, gift)}>Ajouter au panier</button>
             <button className="link" aria-pressed={isFav} onClick={() => setFavs(isFav ? favs.filter((f) => f !== color) : [...favs, color])}>
               {isFav ? '♥ Dans vos favoris' : '♡ Garder en favori'}
