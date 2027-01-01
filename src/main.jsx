@@ -131,6 +131,7 @@ function App() {
     setColor,
     grid: config.shipping_grid,
     payments: config.payments,
+    paypal: config.paypal,
     loaded: products.length > 0,
     add: (p, gift) => {
       track('cart');
@@ -148,7 +149,7 @@ function App() {
     '/qui-sommes-nous': <About />,
     '/faq': <Faq shop={shop} />,
     '/panier': <CartPage cart={cart} setCart={setCart} find={find} products={products} config={config} />,
-    '/merci': <Thanks number={params.get('commande')} cash={params.has('especes')} paypal={params.get('paypal')} />,
+    '/merci': <Thanks number={params.get('commande')} cash={params.has('especes')} waiting={params.has('attente')} />,
     '/admin': <Admin />,
   }[path] ?? <Home shop={shop} />;
 

@@ -137,7 +137,7 @@ export function Admin() {
         <article key={o.number}>
           <h2>{o.customer_name || o.email}</h2>
           <p>{o.number}, {euros(o.total_cents)}, {MODES[o.delivery]}{toCheck(o) ? '' : STATES[o.status] ?? ''}</p>
-          {toCheck(o) && <p role="alert">PayPal à vérifier : n’expédiez qu’après avoir vu {euros(o.total_cents)} sur PayPal avec ce numéro.</p>}
+          {toCheck(o) && <p role="alert">Paiement PayPal en attente : n’expédiez qu’après avoir vu {euros(o.total_cents)} arriver sur PayPal.</p>}
           {o.starts_at && <p><b>Retrait {slotText(o.starts_at)}</b>, {o.slot_status === 'confirmed' ? 'créneau validé' : 'à valider'}</p>}
           <p>{o.items.map(itemName).join(', ')}</p>
           <p>{o.delivery === 'relay' ? o.relay_point : o.delivery === 'home' ? `${o.street}, ${o.postcode} ${o.city}` : ''}</p>

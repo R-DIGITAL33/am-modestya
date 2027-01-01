@@ -1,6 +1,7 @@
-import { checkout, cancel, webhook, paymentsOn, shippingGrid, homeGrid } from './checkout.js';
+import { checkout, cancel, webhook, paypalReturn, paymentsOn, shippingGrid, homeGrid } from './checkout.js';
 import { relaySearchOn, searchRelays } from './mondialrelay.js';
 import { admin } from './admin.js';
+import { paypalOn } from './paypal.js';
 import { openSlots } from './slots.js';
 import { count, ping } from './events.js';
 
@@ -18,7 +19,7 @@ export default {
     if (route === 'GET /api/config') {
       return Response.json({
         payments: paymentsOn(env), relay_search: relaySearchOn(env), shipping_grid: shippingGrid(env), home_grid: homeGrid(env),
-        packaging_grams: Number(env.PACKAGING_GRAMS ?? 0), paypal: Boolean(env.PAYPAL_ME),
+        packaging_grams: Number(env.PACKAGING_GRAMS ?? 0), paypal: paypalOn(env),
       });
     }
     if (route === 'GET /api/relays') {
@@ -45,6 +46,7 @@ export default {
     }
     if (route === 'POST /api/checkout') return checkout(request, env, ctx);
     if (route === 'POST /api/cancel') return cancel(request, env);
+    if (route === 'GET /api/paypal/return') return paypalReturn(request, env, ctx);
     if (route === 'POST /api/stripe/webhook') return webhook(request, env, ctx);
 
     return Response.json({ error: 'Introuvable' }, { status: 404 });

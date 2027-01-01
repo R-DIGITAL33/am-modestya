@@ -31,8 +31,21 @@ export function StreetField({ value, onType, onPick }) {
     open && q.length >= 5 ? `${SEARCH}?q=${encodeURIComponent(q)}&autocomplete=1&limit=5` : null,
     (data) => (data.features ?? []).map((f) => f.properties).filter((p) => p.postcode && p.city)
   );
+  const pick = (p) => {
+    onPick({ street: p.name, postcode: p.postcode, city: p.city });
+    setOpen(false);
+  };
+  // Saisie automatique du téléphone : elle ne met parfois que la rue. Si elle correspond exactement
+  // à une seule adresse proposée, le code postal et la ville suivent.
+  const leave = (e) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    const same = found.filter((p) => p.name.toLowerCase() === q.toLowerCase());
+    if (same.length === 1) pick(same[0]);
+    else setOpen(false);
+  };
+
   return (
-    <div className="street suggest" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
+    <div className="street suggest" onBlur={leave}>
       <label>
         Numéro et rue
         <input required name="address-line1" autoComplete="address-line1" value={value} onChange={(e) => { onType(e.target.value); setOpen(true); }} />
@@ -41,7 +54,8 @@ export function StreetField({ value, onType, onPick }) {
         <ul aria-label="Adresses proposées">
           {found.map((p) => (
             <li key={p.id}>
-              <button type="button" onClick={() => { onPick({ street: p.name, postcode: p.postcode, city: p.city }); setOpen(false); }}>
+              {/* sur iPhone, sans cela la liste se ferme avant que l'appui soit pris en compte */}
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
                 <b>{p.name}</b> {p.postcode} {p.city}
               </button>
             </li>

@@ -129,16 +129,54 @@ test('sans clé Stripe ou sans tarif d’envoi, rien n’est réservé', async (
   assert.equal(stock(env, 'tote'), 30);
 });
 
-test('PayPal : réservé sans Stripe, payé seulement quand la boutique le confirme', async () => {
-  const env = { ...setup(), PAYPAL_ME: 'Boutique', ADMIN_PASSWORD: 'secret' };
-  fakeStripe();
+const fakePaypal = (capture = { status: 'COMPLETED' }) => {
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    seen.push(String(url));
+    if (url.endsWith('/oauth2/token')) return Response.json({ access_token: 't' });
+    if (url.endsWith('/capture')) {
+      const amount = { currency_code: 'EUR', value: capture.value ?? seen.total };
+      return Response.json({ purchase_units: [{ payments: { captures: [{ status: capture.status, amount }] } }] });
+    }
+    seen.total = JSON.parse(init.body).purchase_units[0].amount.value;
+    return Response.json({ id: 'PP-ORDER1', links: [{ rel: 'payer-action', href: 'https://paypal.test/pay' }] });
+  };
+  return seen;
+};
+const withPaypal = () => ({ ...setup(), PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'secret' });
+const payPal = (env) => worker.fetch(post('/api/checkout', JSON.stringify({ delivery: 'home', items: [{ id: 'tapis-bleu', qty: 1 }], customer, payment: 'paypal' })), env);
+const back = (env) => worker.fetch(new Request('https://boutique.test/api/paypal/return?token=PP-ORDER1'), env);
+
+test('PayPal : la commande n’est validée qu’après l’encaissement, une seule fois', async () => {
+  const env = withPaypal();
+  const seen = fakePaypal();
   const before = stock(env, 'tapis-bleu');
-  const r = await worker.fetch(post('/api/checkout', JSON.stringify({ delivery: 'home', items: [{ id: 'tapis-bleu', qty: 1 }], customer, payment: 'paypal' })), env);
-  assert.match((await r.json()).url, /merci\?commande=AM-\w+&paypal=\d+\.\d\d$/);
-  assert.equal(calls, 0);
+  assert.equal((await (await payPal(env)).json()).url, 'https://paypal.test/pay');
+  assert.equal(order(env).status, 'reserved');
   assert.equal(stock(env, 'tapis-bleu'), before - 1);
-  assert.equal(order(env).status, 'to_collect');
-  const confirm = () => worker.fetch(post('/api/admin/paypal-paid', JSON.stringify({ number: order(env).number }), { authorization: 'Bearer secret' }), env);
-  await confirm();
+  assert.match((await back(env)).headers.get('location'), /\/merci\?commande=AM-\w+$/);
   assert.equal(order(env).status, 'paid');
+  await back(env);
+  assert.equal(seen.filter((u) => u.endsWith('/capture')).length, 1);
+});
+
+test('PayPal : paiement refusé ou montant différent, le stock revient et rien n’est validé', async () => {
+  for (const capture of [{ status: 'DECLINED' }, { status: 'COMPLETED', value: '1.00' }]) {
+    const env = withPaypal();
+    fakePaypal(capture);
+    const before = stock(env, 'tapis-bleu');
+    await payPal(env);
+    assert.match((await back(env)).headers.get('location'), /\/panier\?paypal=echec$/);
+    assert.equal(order(env).status, 'cancelled');
+    assert.equal(stock(env, 'tapis-bleu'), before);
+  }
+});
+
+test('PayPal : abandon avant paiement, la réservation est rendue', async () => {
+  const env = withPaypal();
+  fakePaypal();
+  const before = stock(env, 'tapis-bleu');
+  const { number } = await (await payPal(env)).json();
+  await worker.fetch(post('/api/cancel', JSON.stringify({ number })), env);
+  assert.equal(stock(env, 'tapis-bleu'), before);
 });

@@ -1,5 +1,6 @@
 // « Vérifier les réglages » : dit ce qui bloque, sans jamais renvoyer la valeur d'un secret.
 import { stripe, stripeReason } from './checkout.js';
+import { checkPaypal, paypalLive, paypalOn } from './paypal.js';
 import { checkSearch, labelsOn, LABEL_SECRETS } from './mondialrelay.js';
 
 const line = (name, ok, detail) => ({ name, ok, detail });
@@ -24,11 +25,22 @@ async function card(env) {
   }
 }
 
+async function paypal(env) {
+  if (!paypalOn(env)) return line('PayPal', false, 'Secrets PAYPAL_CLIENT_ID et PAYPAL_CLIENT_SECRET absents : le bouton PayPal est masqué.');
+  try {
+    await checkPaypal(env);
+    return line('PayPal', true, `Identifiants acceptés (${paypalLive(env) ? 'vraies ventes' : 'mode test'}).`);
+  } catch (e) {
+    return line('PayPal', false, `PayPal répond : ${stripeReason(e)}. Vérifiez les secrets et PAYPAL_MODE.`);
+  }
+}
+
 export async function check(env) {
   const hook = env.STRIPE_WEBHOOK_SECRET?.trim();
   const missing = LABEL_SECRETS.filter((k) => !env[k]);
   return [
     await card(env),
+    await paypal(env),
     line('Confirmation des paiements', !!hook?.startsWith('whsec_'), !hook ? 'Le secret STRIPE_WEBHOOK_SECRET est absent.' : hook.startsWith('whsec_') ? 'Secret présent.' : 'STRIPE_WEBHOOK_SECRET doit commencer par whsec_.'),
     ...(await checkSearch(env)),
     line('Bordereaux Mondial Relay', labelsOn(env), missing.length ? `Secrets manquants : ${missing.join(', ')}.` : 'Tous les secrets sont présents.'),

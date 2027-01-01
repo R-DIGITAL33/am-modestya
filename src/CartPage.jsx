@@ -115,7 +115,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
   const [customer, setCustomer] = remember('am-customer', saved() ?? {});
   const [keep, setKeep] = useState(() => !!saved());
   const [relay, setRelay] = remember('am-relay', null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => (new URLSearchParams(location.search).get('paypal') === 'echec' ? 'Le paiement PayPal n’a pas abouti. Réessayez ou payez par carte.' : ''));
   const [sending, setSending] = useState(false);
   const [slots, setSlots] = useState([]);
   const [slot, setSlot] = useState(null);
@@ -192,7 +192,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
       setSending(false);
     }
   };
-  // PayPal n'envoie pas l'adresse au site : le formulaire doit être rempli d'abord.
+  // L'adresse de livraison vient du formulaire : il doit être rempli avant de partir chez PayPal.
   const payPal = (e) => {
     if (e.currentTarget.form.reportValidity()) order(false, 'paypal');
   };
@@ -267,7 +267,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
               {slots.length > 0 && (
                 <fieldset className="slots">
                   <legend>Paiement</legend>
-                  <label><input type="radio" name="payment" checked={!cash} onChange={() => setPayment('card')} /><span>Maintenant, par carte, Apple Pay ou PayPal</span></label>
+                  <label><input type="radio" name="payment" checked={!cash} onChange={() => setPayment('card')} /><span>Maintenant, en ligne</span></label>
                   <label><input type="radio" name="payment" checked={cash} onChange={() => setPayment('cash')} /><span>En espèces, au retrait</span></label>
                 </fieldset>
               )}

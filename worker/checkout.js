@@ -1,9 +1,10 @@
-// Paiement par Stripe Checkout (carte et Apple Pay).
+// Paiement par Stripe Checkout (carte, Apple Pay, Google Pay) ou par PayPal.
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
 import { GIFT_CENTS, GIFT_GRAMS, cartGrams, parseGrid, shippingFor } from '../src/cart.js';
 import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
 import { notifySale, saleMessage } from './push.js';
 import { count } from './events.js';
+import { captureOrder, createOrder, getOrder, paypalLive, paypalOn } from './paypal.js';
 import { TAKEN, openSlots, parisNow } from './slots.js';
 
 const json = (body, status = 200) => Response.json(body, { status });
@@ -69,12 +70,11 @@ export async function checkout(request, env, ctx) {
   if (!items || !['relay', 'home', 'pickup'].includes(delivery)) return fail('Panier invalide.');
   // Les espèces ne sont possibles qu'au retrait, sur un créneau.
   const cash = body.payment === 'cash' && delivery === 'pickup';
-  // PayPal passe par le lien PayPal.Me : le site ne voit pas l'argent, la boutique le vérifie avant d'expédier.
-  const paypal = body.payment === 'paypal' && Boolean(env.PAYPAL_ME);
-  const later = cash || paypal; // réservé tout de suite, encaissé ensuite
-  if (!later && !paymentsOn(env)) return fail('Le paiement en ligne ouvre bientôt.', 503);
+  const paypal = body.payment === 'paypal' && paypalOn(env);
+  if (!cash && !paypal && !paymentsOn(env)) return fail('Le paiement en ligne ouvre bientôt.', 503);
+  await releaseStale(env);
   // Paiement express : nom, e-mail, téléphone et adresse viennent d'Apple Pay ou Google Pay, chez Stripe.
-  const express = body.express === true && !later;
+  const express = body.express === true && !cash && !paypal;
   const customer = express
     ? { name: null, email: '', phone: null, street: null, postcode: null, city: null }
     : readCustomer(body.customer, delivery);
@@ -96,12 +96,12 @@ export async function checkout(request, env, ctx) {
       if (!slot) return fail('Choisissez un créneau de retrait.');
     }
   }
-  if (later) {
-    // Sans paiement vérifié, on limite ce qu'une même personne peut bloquer.
-    if (items.reduce((n, l) => n + l.qty, 0) > 5) return fail('Pour ce mode de paiement, 5 articles maximum par commande.');
+  if (cash) {
+    // Sans paiement d'avance, on limite ce qu'une même personne peut bloquer.
+    if (items.reduce((n, l) => n + l.qty, 0) > 5) return fail('En espèces, 5 articles maximum par commande.');
     const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE status = 'to_collect' AND (phone = ?1 OR lower(email) = lower(?2))")
       .bind(customer.phone, customer.email).first();
-    if (n >= 2) return fail('Vous avez déjà deux commandes en attente. Payez par carte, ou attendez qu’elles soient réglées.', 429);
+    if (n >= 2) return fail('Vous avez déjà deux réservations à retirer. Payez en ligne ou retirez-les d’abord.', 429);
   }
   const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, weight_grams FROM variants WHERE active = 1').all();
   const lines = [];
@@ -139,9 +139,9 @@ export async function checkout(request, env, ctx) {
          VALUES (CASE WHEN ?15 IS NULL OR EXISTS (SELECT 1 FROM slots WHERE id = ?15 AND open = 1 AND starts_at > ?17 AND capacity > ${TAKEN}) THEN ?1 END,
                  ?9, ?2, ?16, ?18, ?3, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?13, ?14, ?15, CASE WHEN ?15 IS NOT NULL THEN 'pending' END)`
       ).bind(
-        number, delivery, total, shipping, grams, later ? null : new Date(expires * 1000).toISOString(), relay?.id ?? null, relay?.label ?? null,
+        number, delivery, total, shipping, grams, cash ? null : new Date(expires * 1000).toISOString(), relay?.id ?? null, relay?.label ?? null,
         customer.email, customer.name, customer.phone, customer.street, customer.postcode, customer.city,
-        slot, cash ? 'cash' : 'card', parisNow(), later ? 'to_collect' : 'reserved'
+        slot, cash ? 'cash' : 'card', parisNow(), cash ? 'to_collect' : 'reserved'
       ),
       ...lines.map((l) =>
         env.DB.prepare(
@@ -156,16 +156,27 @@ export async function checkout(request, env, ctx) {
   }
 
   const origin = new URL(request.url).origin;
-  if (later) {
-    // « paypal:… » distingue ces commandes des réservations en espèces.
-    if (paypal) await env.DB.prepare('UPDATE orders SET stripe_session = ?1 WHERE number = ?2').bind(`paypal:${number}`, number).run();
+  if (cash) {
     await count(env, 'checkout');
     const { id } = await env.DB.prepare('SELECT id FROM orders WHERE number = ?1').bind(number).first();
     const alert = saleMessage(env, id).then((m) => notifySale(env, m)).catch((e) => console.error(e));
     if (ctx) ctx.waitUntil(alert);
     else await alert;
-    const how = paypal ? `paypal=${(total / 100).toFixed(2)}` : 'especes=1';
-    return json({ url: `${origin}/merci?commande=${number}&${how}` });
+    return json({ url: `${origin}/merci?commande=${number}&especes=1` });
+  }
+
+  if (paypal) {
+    try {
+      const order = await createOrder(env, { number, cents: total, origin });
+      // « paypal:… » relie la commande à PayPal au retour de la cliente.
+      await env.DB.prepare('UPDATE orders SET stripe_session = ?1 WHERE number = ?2').bind(`paypal:${order.id}`, number).run();
+      await count(env, 'checkout');
+      return json({ url: order.url, number });
+    } catch (e) {
+      console.error(e);
+      await release(env, number);
+      return fail(`Le paiement PayPal n’a pas pu démarrer.${paypalLive(env) ? ' Réessayez.' : ` (${stripeReason(e)})`}`, 502);
+    }
   }
 
   const params = {
@@ -231,12 +242,21 @@ export async function release(env, number, status = 'reserved') {
   ]);
 }
 
+// PayPal n'avertit pas le site d'un abandon : les réservations trop vieilles sont rendues ici.
+async function releaseStale(env) {
+  const { results } = await env.DB.prepare("SELECT number FROM orders WHERE status = 'reserved' AND stripe_session LIKE 'paypal:%' AND expires_at < ?1")
+    .bind(new Date().toISOString()).all();
+  for (const { number } of results) await release(env, number);
+}
+
 // Retour sans paiement : on ferme la session Stripe avant de rendre le stock.
 export async function cancel(request, env) {
   const body = await request.json().catch(() => null);
-  if (!paymentsOn(env) || typeof body?.number !== 'string') return fail('Demande invalide.');
+  if (typeof body?.number !== 'string') return fail('Demande invalide.');
   const order = await env.DB.prepare("SELECT stripe_session FROM orders WHERE number = ?1 AND status = 'reserved'").bind(body.number).first();
-  if (order?.stripe_session) {
+  // Chez PayPal, rien n'est débité sans notre encaissement : libérer la réservation suffit.
+  if (order?.stripe_session?.startsWith('paypal:')) await release(env, body.number);
+  else if (order?.stripe_session && paymentsOn(env)) {
     try {
       await stripe(env, `checkout/sessions/${encodeURIComponent(order.stripe_session)}/expire`, {});
       await release(env, body.number);
@@ -245,6 +265,44 @@ export async function cancel(request, env) {
     }
   }
   return json({ ok: true });
+}
+
+// La cliente revient de PayPal après avoir accepté : on encaisse, puis seulement la commande est validée.
+export async function paypalReturn(request, env, ctx) {
+  const { origin, searchParams } = new URL(request.url);
+  const go = (path) => Response.redirect(`${origin}${path}`, 303);
+  const id = searchParams.get('token') ?? '';
+  if (!paypalOn(env) || !/^[A-Za-z0-9-]{5,40}$/.test(id)) return go('/panier?paypal=echec');
+  const order = await env.DB.prepare('SELECT number, total_cents, status FROM orders WHERE stripe_session = ?1').bind(`paypal:${id}`).first();
+  if (!order) return go('/panier?paypal=echec');
+  const thanks = `/merci?commande=${order.number}`;
+  if (order.status !== 'reserved') return go(order.status === 'cancelled' ? '/panier?paypal=echec' : thanks);
+
+  let result;
+  try {
+    result = await captureOrder(env, id);
+  } catch (e) {
+    console.error(e);
+    // La réponse s'est peut-être perdue : on demande à PayPal avant de conclure.
+    result = await getOrder(env, id).catch(() => null);
+    if (!result) return go(`${thanks}&attente=1`);
+  }
+  const capture = result.purchase_units?.[0]?.payments?.captures?.[0];
+  const right = capture?.amount?.currency_code === 'EUR' && Math.round(Number(capture.amount.value) * 100) === order.total_cents;
+  if (!right || !['COMPLETED', 'PENDING'].includes(capture.status)) {
+    await release(env, order.number);
+    return go('/panier?paypal=echec');
+  }
+  // « En attente » chez PayPal : la commande apparaît dans l'appli, à confirmer une fois l'argent reçu.
+  const pending = capture.status === 'PENDING';
+  const sale = await env.DB.prepare("UPDATE orders SET status = ?2 WHERE number = ?1 AND status = 'reserved' RETURNING id")
+    .bind(order.number, pending ? 'to_collect' : 'paid').first();
+  if (sale) {
+    const after = Promise.all([makeLabel(env, order.number), saleMessage(env, sale.id).then((m) => notifySale(env, m)).catch((e) => console.error(e))]);
+    if (ctx) ctx.waitUntil(after);
+    else await after;
+  }
+  return go(pending ? `${thanks}&attente=1` : thanks);
 }
 
 export async function validSignature(payload, header, secret, now = Date.now() / 1000) {
