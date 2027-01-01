@@ -204,7 +204,7 @@ export async function checkout(request, env, ctx) {
     const session = await stripe(env, 'checkout/sessions', params);
     await env.DB.prepare('UPDATE orders SET stripe_session = ?1 WHERE number = ?2').bind(session.id, number).run();
     await count(env, 'checkout');
-    return json({ url: session.url });
+    return json({ url: session.url, number });
   } catch (e) {
     console.error(e);
     await release(env, number);

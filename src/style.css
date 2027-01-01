@@ -15,7 +15,7 @@ h2 { font-size: clamp(26px, 3vw, 36px); }
 h3 { font-size: 24px; margin-bottom: 4px; }
 p { margin: 0 0 14px; }
 a { color: inherit; }
-button { font: inherit; color: inherit; cursor: pointer; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 button:disabled { opacity: .4; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--berry); outline-offset: 3px; }
 main { display: block; min-height: 70svh; }
@@ -73,6 +73,7 @@ nav a:hover, nav a[aria-current] { background-size: 100% 1px; }
 .fullbar button { pointer-events: auto; min-width: 44px; height: 44px; padding: 0 16px; background: var(--nacre); border: 1px solid var(--line); border-radius: 999px; }
 .fullbar span { display: flex; gap: 8px; }
 .fullbar span button { font-size: 20px; line-height: 1; padding: 0; }
+.fullbar button, .flip.over { touch-action: none; }
 .flip.over { position: fixed; z-index: 21; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; }
 .flip { min-height: 40px; padding: 0 20px; background: var(--nacre); border: 1px solid var(--line); border-radius: 999px; font-size: 14px; }
 

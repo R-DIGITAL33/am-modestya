@@ -47,6 +47,18 @@ function track(type) {
 
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
 
+// Paiement abandonné (bouton retour, page rechargée) : on rend les articles avant d'en réserver d'autres.
+async function releasePending() {
+  try {
+    const number = sessionStorage.getItem('am-pending') ?? new URLSearchParams(location.search).get('annule');
+    sessionStorage.removeItem('am-pending');
+    if (!number || location.pathname === '/merci') return;
+    await fetch('/api/cancel', { method: 'POST', body: JSON.stringify({ number }) });
+  } catch {
+    // la réservation expirera seule au bout d'une demi-heure
+  }
+}
+
 function App() {
   const path = usePath();
   const [products, setProducts] = useState([]);
@@ -89,18 +101,20 @@ function App() {
         })
         .catch(() => {});
     getJson('/api/config').then(setConfig).catch(() => {});
-    load();
+    const restart = () => releasePending().then(load);
+    // « Retour » depuis Stripe peut réafficher la page telle quelle, sans la recharger.
+    const shown = (e) => e.persisted && restart();
+    restart();
+    addEventListener('pageshow', shown);
     const timer = setInterval(load, 30000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      removeEventListener('pageshow', shown);
+    };
   }, [setCart]);
 
   useEffect(() => {
-    // Retour depuis la page de paiement sans avoir payé : on libère les articles réservés.
-    const cancelled = new URLSearchParams(location.search).get('annule');
-    if (cancelled) {
-      fetch('/api/cancel', { method: 'POST', body: JSON.stringify({ number: cancelled }) }).catch(() => {});
-      history.replaceState(null, '', location.pathname);
-    }
+    if (new URLSearchParams(location.search).has('annule')) history.replaceState(null, '', location.pathname);
   }, []);
 
   useEffect(() => {

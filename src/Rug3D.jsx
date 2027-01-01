@@ -22,6 +22,7 @@ export function Rug3D({ rug }) {
   const [flipped, setFlipped] = useState(false);
   const [full, setFull] = useState(false); // le même tapis 3D, en plein écran
   const sway = useRef(null);
+  const [closes, setCloses] = useState(0); // chaque fermeture remet un tapis neuf à l'écran
   const view = useRef({ s: 1, x: 0, y: 0 });
   const pts = useRef(new Map());
   const pinch = useRef(null);
@@ -54,23 +55,38 @@ export function Rug3D({ rug }) {
     el.current.classList.remove('flipping');
     angle.current = { x: 0, y: flipped ? 180 : 0 };
     paint();
+    history.pushState({ zoom: true }, ''); // « retour » ferme le zoom au lieu de quitter la page
     setFull(true);
   };
+  const close = () => history.back();
+
+  // Sur iPhone, pincer le tapis ne doit pas agrandir toute la page (elle resterait agrandie).
+  useEffect(() => {
+    const target = full ? document : el.current;
+    const block = (e) => e.preventDefault();
+    target.addEventListener('gesturestart', block, { passive: false });
+    return () => target.removeEventListener('gesturestart', block);
+  }, [full]);
 
   useLayoutEffect(() => {
     if (!full) return;
     zoomTo(1, 0, 0);
-    const keys = (e) => e.key === 'Escape' && setFull(false);
+    const keys = (e) => e.key === 'Escape' && close();
+    const back = () => setFull(false);
     addEventListener('keydown', keys);
+    addEventListener('popstate', back);
     document.body.style.overflow = 'hidden';
     return () => {
       removeEventListener('keydown', keys);
+      removeEventListener('popstate', back);
       document.body.style.overflow = '';
       view.current = { s: 1, x: 0, y: 0 };
       pts.current.clear();
-      Object.assign(sway.current.style, { height: '', translate: '' });
-      angle.current = { ...angle.current, x: 12 };
-      paint();
+      drag.current = null;
+      pinch.current = null;
+      angle.current = { x: 12, y: -18 };
+      setFlipped(false);
+      setCloses((n) => n + 1);
     };
   }, [full]);
 
@@ -156,7 +172,7 @@ export function Rug3D({ rug }) {
       }}
     >
       {!full && <ZoomButton onClick={open} />}
-      <div className="sway" ref={sway}>
+      <div className="sway" ref={sway} key={closes}>
         <div className="rug" ref={model} key={rug.id} style={{ '--n': STRIPS, '--img': `url(${rug.flat})`, aspectRatio: `${rug.size[0]} / ${rug.size[1]}` }}>
           <Strip i={0} />
         </div>
@@ -164,7 +180,7 @@ export function Rug3D({ rug }) {
     </div>
     {full && (
       <div className="fullbar">
-        <button onClick={() => setFull(false)}>Fermer</button>
+        <button onClick={close}>Fermer</button>
         <span>
           <button onClick={() => zoomTo(view.current.s / 1.5)} aria-label="Réduire">−</button>
           <button onClick={() => zoomTo(view.current.s * 1.5)} aria-label="Agrandir">+</button>

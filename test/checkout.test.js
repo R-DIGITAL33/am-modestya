@@ -56,7 +56,9 @@ test('réserve le stock et calcule les prix côté serveur', async () => {
   const env = setup();
   fakeStripe();
   const r = await pay(env, [{ id: 'tapis-bleu', gift: true, qty: 2, unit: 1 }]);
-  assert.deepEqual(await r.json(), { url: 'https://stripe.test/pay' });
+  const answer = await r.json();
+  assert.equal(answer.url, 'https://stripe.test/pay');
+  assert.match(answer.number, /^AM-/); // le site s'en sert pour libérer un paiement abandonné
   assert.equal(stock(env, 'tapis-bleu'), 6);
   assert.equal(order(env).total_cents, 2 * 3300 + 690);
   assert.equal(order(env).weight_grams, 2 * 1300 + 100);

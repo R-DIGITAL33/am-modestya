@@ -180,6 +180,12 @@ export function CartPage({ cart, setCart, find, products, config }) {
       const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, payment: cash ? 'cash' : 'card' }) });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
+      // Si la cliente revient sans payer, ce numéro sert à libérer les articles réservés.
+      try {
+        if (data.number) sessionStorage.setItem('am-pending', data.number);
+      } catch {
+        // stockage indisponible : la réservation expirera seule
+      }
       location.assign(data.url);
     } catch (e) {
       setError(e.message || 'Le paiement n’a pas pu démarrer. Réessayez.');
