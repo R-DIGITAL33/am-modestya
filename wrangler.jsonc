@@ -4,7 +4,8 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "assets": { "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  // Le code passe avant les fichiers, pour bloquer la boutique avant l'ouverture.
+  "assets": { "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": true },
   // Point relais et locker : tarifs pro Mondial Relay de la boutique, tranche 0 à 9 colis par mois,
   // convertis en TTC (HT x 1,2). Domicile : tarifs publics TTC en attendant la grille pro.
   // "poids max en grammes:prix en centimes". SHIPPING_GRID = point relais, HOME_GRID = domicile.
@@ -14,7 +15,9 @@
     "HOME_GRID": "250:499,500:749,1000:949,2000:1099,5000:1639,10000:2499,15000:3149,25000:4299",
     "PACKAGING_GRAMS": "100",
     // Identifiant PayPal.Me qui reçoit les paiements PayPal.
-    "PAYPAL_ME": "AssiaCharchari"
+    "PAYPAL_ME": "AssiaCharchari",
+    // Ouverture au public (heure de Paris). Avant : compte à rebours, sauf avec le mot de passe sur /coulisses.
+    "OUVERTURE": "2027-01-20T18:00:00+01:00"
   },
   "d1_databases": [
     {

@@ -83,11 +83,11 @@ h1 b { display: block; font-size: 2.3em; font-weight: 500; line-height: .85; }
   </div>
 </div>
 <script>
-// La date d'ouverture : à changer ici seulement (heure de Paris).
-const OUVERTURE = '2027-01-20T18:00:00+01:00';
-// « ?essai » à la fin de l'adresse : le compte à rebours ne dure que 5 secondes.
-const ESSAI = /essai/.test(location.search);
-const end = ESSAI ? Date.now() + 5000 : Date.parse(OUVERTURE);
+// La date et l'heure viennent du serveur (OUVERTURE dans wrangler.jsonc), pas du téléphone.
+// « /coulisses/essai » : le compte à rebours ne dure que 5 secondes.
+const ESSAI = /essai/.test(location.pathname);
+let end;
+let offset = 0;
 const left = document.querySelector('.pan.g');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -104,7 +104,7 @@ const all = (sel) => pans.map((p) => p.querySelector(sel));
 const threads = pans.map((p) => [...p.querySelectorAll('.fil path')]);
 
 function tick() {
-  const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+  const s = Math.max(0, Math.ceil((end - Date.now() - offset) / 1000));
   const values = { j: Math.floor(s / 86400), h: Math.floor(s / 3600) % 24, m: Math.floor(s / 60) % 60, s: s % 60 };
   for (const p of pans) for (const [u, v] of Object.entries(values)) p.querySelector(`[data-u="${u}"]`).textContent = String(v).padStart(2, '0');
   if (s) return setTimeout(tick, 250);
@@ -115,6 +115,8 @@ function open() {
   document.querySelector('.end').hidden = false;
   document.body.classList.add('open');
   setTimeout(() => pans.forEach((p) => p.remove()), 2000);
+  // La même adresse donne maintenant la boutique.
+  if (!ESSAI) setTimeout(() => location.replace('/'), 4000);
 }
 
 function sew() {
@@ -154,7 +156,21 @@ function sew() {
     });
   }, 900);
 }
-document.fonts.ready.then(tick);
+async function begin() {
+  await document.fonts.ready;
+  if (ESSAI) end = Date.now() + 5000;
+  else {
+    try {
+      const { at, now } = await (await fetch('/api/ouverture')).json();
+      offset = now - Date.now();
+      end = Date.parse(at);
+    } catch {
+      return setTimeout(begin, 3000);
+    }
+  }
+  tick();
+}
+begin();
 </script>
 </body>
 </html>

@@ -1,6 +1,0 @@
-{
-  // Page « compte à rebours », à part de la boutique : elle ne contient rien de ce qui se prépare.
-  "name": "am-modestya-bientot",
-  "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public" }
-}

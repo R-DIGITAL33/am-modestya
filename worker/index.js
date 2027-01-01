@@ -4,11 +4,14 @@ import { admin } from './admin.js';
 import { account } from './account.js';
 import { openSlots } from './slots.js';
 import { count, ping } from './events.js';
+import { gate } from './gate.js';
 
 export default {
   async fetch(request, env, ctx) {
     const { pathname, searchParams } = new URL(request.url);
     const route = `${request.method} ${pathname}`;
+    const closed = await gate(request, env);
+    if (closed) return closed;
 
     if (route === 'GET /api/products') {
       const { results } = await env.DB.prepare(
@@ -62,6 +65,8 @@ export default {
     if (route === 'POST /api/cancel') return cancel(request, env);
     if (route === 'POST /api/stripe/webhook') return webhook(request, env, ctx);
 
-    return Response.json({ error: 'Introuvable' }, { status: 404 });
+    // Tout passe par ici (voir wrangler.jsonc) : les pages et les images sont servies ensuite.
+    if (pathname.startsWith('/api/') || !env.ASSETS) return Response.json({ error: 'Introuvable' }, { status: 404 });
+    return env.ASSETS.fetch(request);
   },
 };
