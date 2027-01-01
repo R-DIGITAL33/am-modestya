@@ -56,8 +56,17 @@ nav a:hover, nav a[aria-current] { background-size: 100% 1px; }
 .rug { position: relative; height: 100%; transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)); }
 .strip { position: absolute; left: 0; width: 100%; height: 100%; top: 100%; transform-style: preserve-3d; transform-origin: top; animation: uncurl .55s ease-out both; animation-delay: calc(var(--i) * 55ms); }
 .rug > .strip { top: 0; height: calc(100% / var(--n)); animation: none; }
-.strip::before { content: ''; position: absolute; inset: 0 0 -.6px; background: var(--img) 0 calc(var(--i) * 100% / (var(--n) - 1)) / 100% calc(var(--n) * 100%) no-repeat; }
+.strip::before { content: ''; position: absolute; inset: 0 0 -.6px; backface-visibility: hidden; background: var(--img) 0 calc(var(--i) * 100% / (var(--n) - 1)) / 100% calc(var(--n) * 100%) no-repeat; }
 @keyframes uncurl { from { transform: rotateX(27deg); } }
+/* Le dos : toile unie à la couleur du tapis, les franges restent visibles aux deux bouts */
+.strip::after { content: ''; position: absolute; inset: 0 0 -.6px; backface-visibility: hidden; transform: rotateY(180deg);
+  background:
+    linear-gradient(transparent 5%, var(--back) 5% 95%, transparent 95%) 50% calc(var(--i) * 100% / (var(--n) - 1)) / 95% calc(var(--n) * 100%) no-repeat,
+    var(--img) 0 calc(var(--i) * 100% / (var(--n) - 1)) / 100% calc(var(--n) * 100%) no-repeat; }
+.rugwrap { display: flex; flex-direction: column; align-items: center; }
+.rugwrap .rug3d { width: 100%; }
+.flipping .rug { transition: transform .9s cubic-bezier(.4,0,.2,1); }
+.flip { min-height: 40px; padding: 0 20px; background: var(--nacre); border: 1px solid var(--line); border-radius: 999px; font-size: 14px; }
 
 /* La boîte cadeau : pliage, mise en boîte, ruban */
 .gift3d { --s: min(42svh, 360px, 80vw); height: min(70svh, 640px); display: grid; place-items: center; perspective: 1400px; }
@@ -120,6 +129,7 @@ nav a:hover, nav a[aria-current] { background-size: 100% 1px; }
 .narrow { max-width: 760px; }
 .center { text-align: center; }
 
+.banner { display: block; width: 100%; height: clamp(220px, 42vw, 440px); object-fit: cover; border-radius: 16px; margin-bottom: 40px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 56px 28px; }
 .card { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 84px; }
 .card h2 { margin: 0; font-size: 28px; }
@@ -209,7 +219,7 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
   nav a { padding: 16px 20px; border-top: 1px solid var(--line); background: none; }
   nav a[aria-current] { color: var(--berry); font-weight: 500; }
   .hero { grid-template-columns: 1fr; padding: 4px 16px 32px; gap: 12px; }
-  .rug3d { height: 40svh; min-height: 260px; }
+  .rug3d { height: 38svh; min-height: 250px; }
   .tip { margin: 0; }
   .gift3d { --s: min(24svh, 72vw); height: 40svh; min-height: 300px; }
   .panel { gap: 10px; }

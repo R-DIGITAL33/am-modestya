@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 const STRIPS = 24;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -18,20 +18,28 @@ export function Rug3D({ rug }) {
   const angle = useRef({ x: 22, y: -18 });
 
   const turn = (dx, dy) => {
-    angle.current = { x: clamp(angle.current.x + dx, -10, 55), y: clamp(angle.current.y + dy, -65, 65) };
+    angle.current = { x: clamp(angle.current.x + dx, -10, 55), y: angle.current.y + dy }; // tour complet, sans butée
     el.current.style.setProperty('--rx', `${angle.current.x}deg`);
     el.current.style.setProperty('--ry', `${angle.current.y}deg`);
     el.current.classList.add('held');
   };
 
+  const [flipped, setFlipped] = useState(false);
+  const flip = () => {
+    el.current.classList.add('flipping');
+    turn(0, (flipped ? -18 : 162) - angle.current.y);
+    setFlipped(!flipped);
+  };
+
   return (
+    <div className="rugwrap">
     <div
       className="rug3d"
       ref={el}
       role="img"
-      aria-label={`Tapis de prière ${rug.name.toLowerCase()} en 3D. Les flèches du clavier le font pivoter.`}
+      aria-label={`Tapis de prière ${rug.name.toLowerCase()} en 3D. Il tourne à 360 degrés avec le doigt ou les flèches du clavier.`}
       tabIndex={0}
-      onPointerDown={(e) => { drag.current = [e.clientX, e.clientY]; e.currentTarget.setPointerCapture(e.pointerId); }}
+      onPointerDown={(e) => { e.currentTarget.classList.remove('flipping'); drag.current = [e.clientX, e.clientY]; e.currentTarget.setPointerCapture(e.pointerId); }}
       onPointerUp={() => { drag.current = null; }}
       onPointerCancel={() => { drag.current = null; }}
       onPointerMove={(e) => {
@@ -46,10 +54,12 @@ export function Rug3D({ rug }) {
       }}
     >
       <div className="sway">
-        <div className="rug" key={rug.id} style={{ '--n': STRIPS, '--img': `url(${rug.flat})`, aspectRatio: `${rug.size[0]} / ${rug.size[1]}` }}>
+        <div className="rug" key={rug.id} style={{ '--n': STRIPS, '--img': `url(${rug.flat})`, '--back': rug.back, aspectRatio: `${rug.size[0]} / ${rug.size[1]}` }}>
           <Strip i={0} />
         </div>
       </div>
+    </div>
+    <button className="flip" aria-pressed={flipped} onClick={flip}>{flipped ? 'Voir l’endroit' : 'Voir l’arrière'}</button>
     </div>
   );
 }

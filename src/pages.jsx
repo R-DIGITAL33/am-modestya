@@ -24,7 +24,7 @@ export function Home({ shop }) {
       <section className="hero" style={{ backgroundColor: look.stage }}>
         <div className="show">
           {gift ? <GiftBox3D key={color} rug={look} /> : <Rug3D rug={look} />}
-          <p className="tip">{gift ? 'Votre tapis, prêt à offrir' : 'Glissez pour faire tourner le tapis'}</p>
+          <p className="tip">{gift ? 'Votre tapis, prêt à offrir' : 'Glissez pour le faire tourner à 360°'}</p>
         </div>
         <div className="panel">
           <h1>Tapis de prière brodé</h1>
@@ -76,6 +76,7 @@ export function Catalogue({ shop }) {
   return (
     <section className="page">
       <h1>Catalogue</h1>
+      <img className="banner" src="/img/collection.webp" alt="Les tapis de prière côte à côte dans leurs différentes couleurs" />
       <div className="grid">
         {RUGS.map((r) => <Card key={r.id} id={r.id} shop={shop} title={`Tapis ${r.name.toLowerCase()}`} rug={r} />)}
         <Card id="tote" shop={shop} title="Tote bag Pray about it" />
