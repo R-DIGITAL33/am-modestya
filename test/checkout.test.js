@@ -8,7 +8,7 @@ import worker from '../worker/index.js';
 // Imite D1 avec SQLite en mémoire, à partir des vraies migrations.
 function d1() {
   const db = new DatabaseSync(':memory:');
-  for (const f of ['0001_init', '0002_telephone']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  for (const f of ['0001_init', '0002_telephone', '0003_poids']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const prepare = (sql, args = []) => ({
     bind: (...a) => prepare(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
@@ -28,7 +28,7 @@ function d1() {
   return { prepare, batch, db };
 }
 
-const setup = () => ({ DB: d1(), STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', SHIPPING_CENTS: '500' });
+const setup = () => ({ DB: d1(), STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', SHIPPING_GRID: '1000:490,3000:690', PACKAGING_GRAMS: '100' });
 const post = (path, body, headers) => new Request(`https://boutique.test${path}`, { method: 'POST', body, headers });
 const pay = (env, items, delivery = 'relay') => worker.fetch(post('/api/checkout', JSON.stringify({ delivery, items })), env);
 const stock = (env, id) => env.DB.db.prepare('SELECT stock FROM variants WHERE id = ?').get(id).stock;
@@ -42,10 +42,12 @@ const hook = (env, type, object) => {
 };
 
 let sent;
+let calls = 0;
 const fakeStripe = (ok = true) => {
+  calls = 0;
   globalThis.fetch = async (url, init) => {
     sent = init.body;
-    return Response.json(ok ? { id: 'cs_1', url: 'https://stripe.test/pay' } : { error: { message: 'non' } }, { status: ok ? 200 : 400 });
+    return Response.json(ok ? { id: `cs_${++calls}`, url: 'https://stripe.test/pay' } : { error: { message: 'non' } }, { status: ok ? 200 : 400 });
   };
 };
 
@@ -55,14 +57,15 @@ test('réserve le stock et calcule les prix côté serveur', async () => {
   const r = await pay(env, [{ id: 'tapis-bleu', gift: true, qty: 2, unit: 1 }]);
   assert.deepEqual(await r.json(), { url: 'https://stripe.test/pay' });
   assert.equal(stock(env, 'tapis-bleu'), 6);
-  assert.equal(order(env).total_cents, 2 * 3300 + 500);
+  assert.equal(order(env).total_cents, 2 * 3300 + 690);
+  assert.equal(order(env).weight_grams, 2 * 1300 + 100);
   assert.equal(sent.get('line_items[0][price_data][unit_amount]'), '3300');
 });
 
 test('ne vend jamais plus que le stock, et ne réserve rien à moitié', async () => {
   const env = setup();
   fakeStripe();
-  const r = await pay(env, [{ id: 'tapis-rose', qty: 1 }, { id: 'tapis-violet', qty: 8 }]);
+  const r = await pay(env, [{ id: 'tapis-rose', qty: 1 }, { id: 'tapis-violet', qty: 8 }], 'pickup');
   assert.equal(r.status, 409);
   assert.equal(stock(env, 'tapis-rose'), 45);
   assert.equal(order(env), undefined);
@@ -104,9 +107,20 @@ test('refuse un faux webhook, et rend le stock si Stripe échoue', async () => {
   assert.equal(stock(env, 'tote'), 30);
 });
 
+test('les frais d’envoi suivent le poids, et un colis trop lourd ne part pas en relais', async () => {
+  const env = setup();
+  fakeStripe();
+  await pay(env, [{ id: 'tote', qty: 1 }]); // 200 + 100 g -> premier palier
+  assert.equal(order(env).shipping_cents, 490);
+  assert.equal((await pay(env, [{ id: 'tapis-rose', qty: 3 }])).status, 503); // 3100 g, hors grille
+  assert.equal(stock(env, 'tapis-rose'), 45);
+  const r = await pay(env, [{ id: 'tapis-rose', qty: 3 }], 'pickup'); // retrait : pas de frais
+  assert.equal(r.status, 200);
+});
+
 test('sans clé Stripe ou sans tarif d’envoi, rien n’est réservé', async () => {
   const env = setup();
   assert.equal((await pay({ ...env, STRIPE_SECRET_KEY: '' }, [{ id: 'tote', qty: 1 }])).status, 503);
-  assert.equal((await pay({ ...env, SHIPPING_CENTS: '' }, [{ id: 'tote', qty: 1 }])).status, 503);
+  assert.equal((await pay({ ...env, SHIPPING_GRID: '' }, [{ id: 'tote', qty: 1 }])).status, 503);
   assert.equal(stock(env, 'tote'), 30);
 });

@@ -1,11 +1,11 @@
 // Paiement par Stripe Checkout (carte et Apple Pay).
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
-import { GIFT_CENTS } from '../src/cart.js';
+import { GIFT_CENTS, GIFT_GRAMS, cartGrams, parseGrid, shippingFor } from '../src/cart.js';
 
 const json = (body, status = 200) => Response.json(body, { status });
 const fail = (error, status = 400) => json({ error }, status);
 
-export const shippingCents = (env) => (/^\d+$/.test(env.SHIPPING_CENTS ?? '') ? Number(env.SHIPPING_CENTS) : null);
+export const shippingGrid = (env) => parseGrid(env.SHIPPING_GRID);
 export const paymentsOn = (env) => Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 
 async function stripe(env, path, params) {
@@ -37,10 +37,7 @@ export async function checkout(request, env) {
   const items = readItems(body?.items);
   const delivery = body?.delivery;
   if (!items || !['relay', 'pickup'].includes(delivery)) return fail('Panier invalide.');
-  const shipping = delivery === 'relay' ? shippingCents(env) : 0;
-  if (shipping === null) return fail('L’envoi en point relais ouvre bientôt. Le retrait à Bordeaux est disponible.', 503);
-
-  const { results } = await env.DB.prepare('SELECT id, product, name, price_cents FROM variants WHERE active = 1').all();
+  const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, weight_grams FROM variants WHERE active = 1').all();
   const lines = [];
   for (const item of items) {
     const p = results.find((x) => x.id === item.id);
@@ -50,8 +47,16 @@ export async function checkout(request, env) {
       ...item,
       gift,
       unit: p.price_cents + (gift ? GIFT_CENTS : 0),
+      weight_grams: p.weight_grams,
       name: `${p.product === 'tapis' ? `Tapis ${p.name.toLowerCase()}` : `Tote bag ${p.name}`}${gift ? ' avec boîte cadeau' : ''}`,
     });
+  }
+
+  // Les frais d'envoi suivent le poids du colis, selon la grille Mondial Relay.
+  const grams = cartGrams(lines, results) + (delivery === 'relay' ? Number(env.PACKAGING_GRAMS ?? 0) : 0);
+  const shipping = delivery === 'relay' ? shippingFor(grams, shippingGrid(env)) : 0;
+  if (shipping === null) {
+    return fail('L’envoi en point relais n’est pas disponible pour ce panier. Le retrait à Bordeaux reste possible.', 503);
   }
 
   const number = `AM-${crypto.randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`;
@@ -63,8 +68,8 @@ export async function checkout(request, env) {
     await env.DB.batch([
       ...lines.map((l) => env.DB.prepare('UPDATE variants SET stock = stock - ?1 WHERE id = ?2').bind(l.qty, l.id)),
       env.DB.prepare(
-        "INSERT INTO orders (number, email, delivery, payment, status, total_cents, shipping_cents, expires_at) VALUES (?1, '', ?2, 'card', 'reserved', ?3, ?4, ?5)"
-      ).bind(number, delivery, total, shipping, new Date(expires * 1000).toISOString()),
+        "INSERT INTO orders (number, email, delivery, payment, status, total_cents, shipping_cents, weight_grams, expires_at) VALUES (?1, '', ?2, 'card', 'reserved', ?3, ?4, ?5, ?6)"
+      ).bind(number, delivery, total, shipping, grams, new Date(expires * 1000).toISOString()),
       ...lines.map((l) =>
         env.DB.prepare(
           'INSERT INTO order_items (order_id, variant_id, quantity, unit_cents, gift_box) SELECT id, ?2, ?3, ?4, ?5 FROM orders WHERE number = ?1'
@@ -96,7 +101,7 @@ export async function checkout(request, env) {
   if (delivery === 'relay') {
     Object.assign(params, {
       'shipping_options[0][shipping_rate_data][type]': 'fixed_amount',
-      'shipping_options[0][shipping_rate_data][display_name]': 'Point relais Mondial Relay',
+      'shipping_options[0][shipping_rate_data][display_name]': `Point relais Mondial Relay (${(grams / 1000).toFixed(1).replace('.', ',')} kg)`,
       'shipping_options[0][shipping_rate_data][fixed_amount][amount]': String(shipping),
       'shipping_options[0][shipping_rate_data][fixed_amount][currency]': 'eur',
       'custom_fields[0][key]': 'relais',

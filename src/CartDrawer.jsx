@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { add, canAdd, removeOne, totalCents } from './cart.js';
+import { add, canAdd, cartGrams, removeOne, shippingFor, totalCents } from './cart.js';
 import { euros, label } from './data.js';
 
 export function CartDrawer({ cart, setCart, find, products, config, onClose }) {
@@ -13,8 +13,20 @@ export function CartDrawer({ cart, setCart, find, products, config, onClose }) {
     return () => removeEventListener('keydown', close);
   }, [onClose]);
 
-  const shipping = delivery === 'relay' ? config.shipping_cents : 0;
+  const grams = cartGrams(cart, products) + (config.packaging_grams ?? 0);
+  const relayCents = shippingFor(grams, config.shipping_grid);
+  const shipping = delivery === 'relay' ? relayCents : 0;
   const ready = config.payments && shipping !== null;
+  const kilos = `${(grams / 1000).toFixed(1).replace('.', ',')} kg`;
+  const relayNote = !config.shipping_grid
+    ? 'Frais d’envoi bientôt affichés'
+    : relayCents === null
+      ? `Colis trop lourd pour l’envoi (${kilos})`
+      : `${euros(relayCents)} pour ${kilos}`;
+
+  useEffect(() => {
+    if (relayCents === null && config.shipping_grid && delivery === 'relay') setDelivery('pickup');
+  }, [relayCents, config.shipping_grid, delivery]);
 
   const pay = async () => {
     setSending(true);
@@ -54,12 +66,12 @@ export function CartDrawer({ cart, setCart, find, products, config, onClose }) {
           <>
             <fieldset>
               <legend>Réception</legend>
-              <label><input type="radio" name="delivery" checked={delivery === 'relay'} onChange={() => setDelivery('relay')} />
-                <span>Point relais Mondial Relay<small>{config.shipping_cents === null ? 'Frais d’envoi bientôt affichés' : euros(config.shipping_cents)}</small></span></label>
+              <label><input type="radio" name="delivery" checked={delivery === 'relay'} disabled={relayCents === null && !!config.shipping_grid} onChange={() => setDelivery('relay')} />
+                <span>Point relais Mondial Relay<small>{relayNote}</small></span></label>
               <label><input type="radio" name="delivery" checked={delivery === 'pickup'} onChange={() => setDelivery('pickup')} />
                 <span>Retrait à Bordeaux<small>Gratuit, créneau convenu après la commande</small></span></label>
             </fieldset>
-            <p className="price"><span>{euros(totalCents(cart, products) + (shipping ?? 0))}</span><em>Total</em></p>
+            <p className="price"><span>{euros(totalCents(cart, products) + (shipping ?? 0))}</span><em>Total{delivery === 'relay' && shipping !== null && <small>dont {euros(shipping)} d’envoi</small>}</em></p>
             <button className="btn" disabled={!ready || sending} onClick={pay}>
               {!ready ? 'Paiement bientôt disponible' : sending ? 'Ouverture du paiement…' : 'Payer avec Apple Pay ou carte'}
             </button>

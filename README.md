@@ -27,7 +27,11 @@ Ne jamais ajouter de clé Stripe ou Mondial Relay au dépôt : utiliser `npx wra
    avec les événements `checkout.session.completed` et `checkout.session.expired`.
 2. Dans Cloudflare (Workers, am-modestya, Settings, Variables and Secrets), ajouter en **Secret** :
    `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET`.
-3. Renseigner `SHIPPING_CENTS` dans `wrangler.jsonc` (frais d'envoi en centimes).
+3. Renseigner `SHIPPING_GRID` dans `wrangler.jsonc` : la grille Mondial Relay, par paliers
+   `poids max en grammes:prix en centimes`, par exemple `"1000:490,2000:590,3000:690"`.
+   Les frais affichés sont ceux de Mondial Relay, sans marge. `PACKAGING_GRAMS` ajoute le
+   poids du carton. Le poids de chaque article se règle dans la table `variants`
+   (`weight_grams`), à peser avant l'ouverture des ventes.
 4. Faire un achat avec la carte de test `4242 4242 4242 4242`, puis passer aux clés réelles.
 
 Apple Pay s'affiche automatiquement sur la page de paiement Stripe, sur les appareils Apple compatibles.

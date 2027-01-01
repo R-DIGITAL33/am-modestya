@@ -38,7 +38,7 @@ const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.rejec
 function App() {
   const path = usePath();
   const [products, setProducts] = useState([]);
-  const [config, setConfig] = useState({ payments: false, shipping_cents: null });
+  const [config, setConfig] = useState({ payments: false, shipping_grid: null, packaging_grams: 0 });
   const [color, setColor] = useState('tapis-rose');
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -82,7 +82,7 @@ function App() {
     cart,
     color,
     setColor,
-    shipping: config.shipping_cents,
+    grid: config.shipping_grid,
     payments: config.payments,
     add: (p, gift) => setCart((c) => add(c, p, gift)),
     buy: (p, gift) => {

@@ -5,7 +5,10 @@
   "compatibility_date": "2026-12-01",
   "assets": { "not_found_handling": "single-page-application" },
   // Frais d'envoi point relais en centimes (ex. "490" = 4,90 €). Vide = envoi fermé.
-  "vars": { "SHIPPING_CENTS": "" },
+  // Grille Mondial Relay "poids max en grammes:prix en centimes", par paliers croissants.
+  // Exemple : "1000:490,2000:590,3000:690". Vide = envoi en relais fermé.
+  // PACKAGING_GRAMS : poids du carton et du calage, ajouté au poids des articles.
+  "vars": { "SHIPPING_GRID": "", "PACKAGING_GRAMS": "120" },
   "d1_databases": [
     {
       "binding": "DB",

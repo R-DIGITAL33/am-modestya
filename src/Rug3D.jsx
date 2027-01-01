@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Zoom, ZoomButton } from './Zoom.jsx';
 
 const STRIPS = 24;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -19,6 +20,7 @@ export function Rug3D({ rug }) {
   const spin = useRef(0); // image d'animation en cours (élan)
   const angle = useRef({ x: 12, y: -18 });
   const [flipped, setFlipped] = useState(false);
+  const [zoom, setZoom] = useState(false);
 
   const paint = () => {
     model.current.style.transform = `rotateX(${angle.current.x}deg) rotateY(${angle.current.y}deg)`;
@@ -88,12 +90,14 @@ export function Rug3D({ rug }) {
         if (step) { e.preventDefault(); stop(); turn(...step); settle(); }
       }}
     >
+      <ZoomButton onClick={() => setZoom(true)} />
       <div className="sway">
         <div className="rug" ref={model} key={rug.id} style={{ '--n': STRIPS, '--img': `url(${rug.flat})`, '--back': rug.back, aspectRatio: `${rug.size[0]} / ${rug.size[1]}` }}>
           <Strip i={0} />
         </div>
       </div>
     </div>
+    {zoom && <Zoom photos={rug.photos} onClose={() => setZoom(false)} />}
     <button className="flip" aria-pressed={flipped} onClick={flip}>{flipped ? 'Voir l’endroit' : 'Voir l’arrière'}</button>
     </div>
   );

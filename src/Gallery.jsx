@@ -1,12 +1,14 @@
 import { useState } from 'react';
+import { Zoom, ZoomButton } from './Zoom.jsx';
 
 // Une grande photo et ses vignettes. Remonter le composant (prop key) revient à la première vue.
 export function Gallery({ photos }) {
   const [i, setI] = useState(0);
+  const [zoom, setZoom] = useState(false);
   const [src, alt] = photos[i] ?? photos[0];
   return (
     <div className="gallery">
-      <div className="frame"><img key={src} src={src} alt={alt} /></div>
+      <div className="frame"><img key={src} src={src} alt={alt} /><ZoomButton onClick={() => setZoom(true)} /></div>
       {photos.length > 1 && (
         <div className="thumbs">
           {photos.map(([s, a], n) => (
@@ -16,6 +18,7 @@ export function Gallery({ photos }) {
           ))}
         </div>
       )}
+      {zoom && <Zoom photos={photos} start={i} onClose={() => setZoom(false)} />}
     </div>
   );
 }

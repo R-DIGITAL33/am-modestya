@@ -175,6 +175,20 @@ nav a:hover, nav a[aria-current] { background-size: 100% 1px; }
 @keyframes step { 50% { transform: translateY(-9px); } }
 @keyframes swing { from { transform: rotate(-3.5deg); } to { transform: rotate(3deg); } }
 
+/* Loupe et vue plein écran */
+.loupe { position: absolute; right: 10px; bottom: 10px; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(251, 250, 247, .88); border: 1px solid var(--line); backdrop-filter: blur(6px); }
+.loupe svg { width: 21px; height: 21px; fill: none; stroke: var(--prune); stroke-width: 1.6; stroke-linecap: round; }
+.frame, .rug3d { position: relative; }
+
+.zoom { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #fffaf7; animation: fade .2s; }
+.pane { flex: 1; display: grid; place-items: center; overflow: hidden; touch-action: none; min-height: 0; }
+.pane img { max-width: 100%; max-height: 100%; user-select: none; -webkit-user-select: none; will-change: transform; }
+.zoombar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px clamp(12px, 4vw, 28px); border-top: 1px solid var(--line); }
+.zoombar p { margin: 0; font-size: 13px; text-align: center; }
+.zoombar span { display: flex; gap: 8px; }
+.zoombar span button { width: 44px; height: 44px; background: none; border: 1px solid var(--line); border-radius: 50%; font-size: 20px; line-height: 1; }
+.zoom .thumbs { justify-content: center; padding: 0 12px 16px; flex-wrap: wrap; }
+
 .services { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; border-top: 1px solid var(--line); }
 .services div { padding: 40px 16px; }
 

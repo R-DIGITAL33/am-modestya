@@ -1,4 +1,25 @@
 export const GIFT_CENTS = 400;
+export const GIFT_GRAMS = 300;
+
+// Grille Mondial Relay : "1000:490,2000:590" = jusqu'à 1 kg 4,90 €, jusqu'à 2 kg 5,90 €.
+export function parseGrid(text) {
+  const grid = String(text ?? '')
+    .split(',')
+    .filter(Boolean)
+    .map((part) => part.split(':').map(Number));
+  const valid = grid.length > 0 && grid.every(([g, c]) => Number.isInteger(g) && g > 0 && Number.isInteger(c) && c >= 0);
+  return valid ? grid.sort((a, b) => a[0] - b[0]) : null;
+}
+
+export const cartGrams = (cart, products) =>
+  cart.reduce((sum, l) => {
+    const p = products.find((x) => x.id === l.id);
+    return p ? sum + l.qty * ((p.weight_grams ?? 0) + (l.gift ? GIFT_GRAMS : 0)) : sum;
+  }, 0);
+
+// Prix du palier qui couvre ce poids. null si trop lourd ou sans grille.
+export const shippingFor = (grams, grid) => grid?.find(([max]) => grams <= max)?.[1] ?? null;
+
 
 // Une ligne = { id, gift, qty }. Le stock est partagé entre les lignes avec et sans boîte.
 const inCart = (cart, id) => cart.filter((l) => l.id === id).reduce((n, l) => n + l.qty, 0);
