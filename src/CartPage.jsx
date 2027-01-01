@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FREE_TOTE_FROM, GIFT_CENTS, add, canAdd, cartGrams, freeTote, promoPrice, removeOne, shippingFor, totalCents } from './cart.js';
 import { loadAccount } from './Account.jsx';
-import { RUGS, TOTE_PHOTOS, euros, label, slotText } from './data.js';
+import { RUGS, TOTE_PHOTOS, addedPhotos, euros, label, slotText } from './data.js';
 import { Link } from './router.jsx';
 import { StreetField, useTowns } from './address.jsx';
 import { WalletButton, applePay } from './Wallet.jsx';
@@ -49,7 +49,7 @@ function remember(key, initial) {
 }
 
 const distance = (m) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
-const photo = (id) => (id === 'tote' ? TOTE_PHOTOS[0][0] : RUGS.find((r) => r.id === id)?.photos[0][0]);
+const photo = (p) => (p.product === 'autre' ? addedPhotos(p)[0]?.[0] : p.id === 'tote' ? TOTE_PHOTOS[0][0] : RUGS.find((r) => r.id === p.id)?.photos[0][0]);
 
 // Les points relais les plus proches d'un code postal.
 function RelayPicker({ suggested, grams, chosen, onChoose }) {
@@ -275,7 +275,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
               if (!p) return null;
               return (
                 <li key={`${l.id}-${l.gift}`}>
-                  <img src={photo(l.id)} alt="" />
+                  <img src={photo(p)} alt="" />
                   <div>
                     <b>{label(p)}</b>
                     {l.gift && <small>avec boîte cadeau</small>}

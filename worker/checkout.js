@@ -1,11 +1,13 @@
 // Paiement par Stripe Checkout (carte et Apple Pay).
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
-import { GIFT_CENTS, GIFT_GRAMS, cartGrams, freeTote, parseGrid, promoPrice, shippingFor } from '../src/cart.js';
+import { GIFT_CENTS, GIFT_GRAMS, cartGrams, freeTote, parseGrid, productName, promoPrice, shippingFor } from '../src/cart.js';
 import { completeProfile, customerFrom, enrol } from './account.js';
 import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
 import { notifySale, saleMessage } from './push.js';
 import { count } from './events.js';
 import { TAKEN, openSlots, parisNow } from './slots.js';
+import { later } from './mail.js';
+import { orderMail, restockMails } from './emails.js';
 
 const json = (body, status = 200) => Response.json(body, { status });
 const fail = (error, status = 400) => json({ error }, status);
@@ -122,7 +124,7 @@ export async function checkout(request, env, ctx) {
       .bind(customer.email, promo).first());
     if (used) return fail('Ce code a déjà été utilisé avec cet e-mail.');
   }
-  const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, weight_grams, stock FROM variants WHERE active = 1').all();
+  const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, weight_grams, stock FROM variants WHERE active = 1 AND deleted = 0').all();
   const lines = [];
   for (const item of items) {
     const p = results.find((x) => x.id === item.id);
@@ -133,7 +135,7 @@ export async function checkout(request, env, ctx) {
       gift,
       unit: p.price_cents + (gift ? GIFT_CENTS : 0),
       weight_grams: p.weight_grams,
-      name: `${p.product === 'tapis' ? `Tapis ${p.name.toLowerCase()}` : `Tote bag ${p.name}`}${gift ? ' avec boîte cadeau' : ''}`,
+      name: `${productName(p)}${gift ? ' avec boîte cadeau' : ''}`,
     });
   }
 
@@ -208,9 +210,8 @@ export async function checkout(request, env, ctx) {
   if (cash || paypal) {
     await count(env, 'checkout');
     const { id } = await env.DB.prepare('SELECT id FROM orders WHERE number = ?1').bind(number).first();
-    const alert = saleMessage(env, id).then((m) => notifySale(env, m)).catch((e) => console.error(e));
-    if (ctx) ctx.waitUntil(alert);
-    else await alert;
+    await later(ctx, saleMessage(env, id).then((m) => notifySale(env, m)));
+    await later(ctx, orderMail(env, number, 'new', origin));
     return done({ url: `${origin}/merci?commande=${number}&${paypal ? `paypal=${total}` : 'especes=1'}` });
   }
 
@@ -280,7 +281,7 @@ export async function release(env, number, status = 'reserved') {
 }
 
 // Retour sans paiement : on ferme la session Stripe avant de rendre le stock.
-export async function cancel(request, env) {
+export async function cancel(request, env, ctx) {
   const body = await request.json().catch(() => null);
   if (!paymentsOn(env) || typeof body?.number !== 'string') return fail('Demande invalide.');
   const order = await env.DB.prepare("SELECT stripe_session FROM orders WHERE number = ?1 AND status = 'reserved'").bind(body.number).first();
@@ -288,6 +289,7 @@ export async function cancel(request, env) {
     try {
       await stripe(env, `checkout/sessions/${encodeURIComponent(order.stripe_session)}/expire`, {});
       await release(env, body.number);
+      await later(ctx, restockMails(env, new URL(request.url).origin));
     } catch (e) {
       console.error(e); // session déjà payée ou fermée : le webhook fait foi
     }
@@ -334,9 +336,12 @@ export async function webhook(request, env, ctx) {
       .first();
     // Notification et bordereau partent sans faire attendre Stripe.
     const after = Promise.all([makeLabel(env, number), sale ? saleMessage(env, sale.id).then((m) => notifySale(env, m)).catch((e) => console.error(e)) : null]);
-    if (ctx) ctx.waitUntil(after);
-    else await after;
+    await later(ctx, after);
+    if (sale) await later(ctx, orderMail(env, number, 'new', new URL(request.url).origin));
   }
-  if (number && type === 'checkout.session.expired') await release(env, number);
+  if (number && type === 'checkout.session.expired') {
+    await release(env, number);
+    await later(ctx, restockMails(env, new URL(request.url).origin));
+  }
   return json({ received: true });
 }

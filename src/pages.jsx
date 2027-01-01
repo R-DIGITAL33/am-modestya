@@ -1,16 +1,17 @@
 import { paypalLink } from './paypal.js';
-import { useState } from 'react';
-import { RUGS, euros, stockText } from './data.js';
+import { useEffect, useState } from 'react';
+import { RUGS, addedPhotos, euros, stockText } from './data.js';
+import { ProductSheet } from './ProductSheet.jsx';
 import { Rug3D } from './Rug3D.jsx';
 import { GiftBox3D } from './GiftBox3D.jsx';
 import { Gallery } from './Gallery.jsx';
 import { ToteView } from './ToteView.jsx';
-import { AddButton, BuyActions, GiftToggle, Swatches } from './Buy.jsx';
+import { AddButton, BuyActions, GiftToggle, Heart, Restock, Swatches } from './Buy.jsx';
 import { canAdd } from './cart.js';
 import { Link } from './router.jsx';
 
 export function Home({ shop }) {
-  const { find, cart, add, buy, color, setColor } = shop;
+  const { find, cart, add, buy, color, setColor, favs, mail } = shop;
   const [gift, setGift] = useState(false);
   // Un article masqué dans l'appli admin disparaît du site.
   const rugs = shop.loaded ? RUGS.filter((r) => find(r.id)) : RUGS;
@@ -27,13 +28,14 @@ export function Home({ shop }) {
       <section className="hero" style={{ backgroundColor: look.stage }}>
         <div className="show">
           {gift ? <GiftBox3D key={look.id} rug={look} /> : <Rug3D rug={look} />}
+          <Heart id={look.id} name={`le tapis ${look.name.toLowerCase()}`} favs={favs} />
           <p className="tip">{gift ? 'Votre tapis, prêt à offrir' : 'Glissez pour le faire tourner à 360°'}</p>
         </div>
         <div className="panel">
           <h1>Tapis de prière brodé</h1>
           <p>Fleurs brodées, couche épaisse et douce, finitions à franges.</p>
           <Swatches rugs={rugs} value={look.id} onChange={setColor} />
-          <BuyActions product={rug} cart={cart} onAdd={() => add(rug, gift)} onBuy={() => buy(rug, gift)} />
+          <BuyActions product={rug} cart={cart} mail={mail} onAdd={() => add(rug, gift)} onBuy={() => buy(rug, gift)} />
           <GiftToggle on={gift} onChange={toggleGift} rug={look} />
         </div>
       </section>
@@ -44,12 +46,19 @@ export function Home({ shop }) {
           <h2>Le tote bag Pray about it</h2>
           <p>Un grand format pour vos essentiels : 54 cm sur 35, anses de 30 cm.</p>
           <p className="price"><span>{tote ? euros(tote.price_cents) : '16 €'}</span><em>{stockText(tote)}</em></p>
-          <div className="actions">
-            <button className="btn" disabled={!tote || !canAdd(cart, tote)} onClick={() => buy(tote)}>Acheter maintenant</button>
-            <AddButton product={tote} cart={cart} onAdd={() => add(tote)} />
-          </div>
+          {mail && tote?.stock === 0 ? <Restock id={tote.id} /> : (
+            <div className="actions">
+              <button className="btn" disabled={!tote || !canAdd(cart, tote)} onClick={() => buy(tote)}>Acheter maintenant</button>
+              <AddButton product={tote} cart={cart} onAdd={() => add(tote)} />
+            </div>
+          )}
         </div>
       </section>}
+
+      <section className="page narrow sheet">
+        <h2>Le tapis dans le détail</h2>
+        <ProductSheet />
+      </section>
 
       <section className="services">
         <div><h3>Point relais</h3><p>Envoi avec Mondial Relay.</p></div>
@@ -61,28 +70,59 @@ export function Home({ shop }) {
 }
 
 function Card({ id, shop, title, rug }) {
-  const { find, cart, add, buy } = shop;
+  const { find, cart, add, buy, favs, mail } = shop;
   const [gift, setGift] = useState(false);
   const p = find(id);
   const boxShot = gift && !!rug?.box;
+  const added = p?.product === 'autre';
   return (
     <article className="card" id={id}>
-      {rug ? <Gallery key={String(boxShot)} photos={boxShot ? [rug.box, ...rug.photos] : rug.photos} /> : <ToteView />}
+      <div className="shot">
+        {rug ? <Gallery key={String(boxShot)} photos={boxShot ? [rug.box, ...rug.photos] : rug.photos} /> : added ? <Gallery photos={addedPhotos(p)} /> : <ToteView />}
+        <Heart id={id} name={title} favs={favs} />
+      </div>
       <h2>{title}</h2>
-      <BuyActions product={p} cart={cart} onAdd={() => add(p, gift)} onBuy={() => buy(p, gift)} />
+      {added && p.description && <p className="desc">{p.description}</p>}
+      <BuyActions product={p} cart={cart} mail={mail} onAdd={() => add(p, gift)} onBuy={() => buy(p, gift)} />
       {rug && <GiftToggle on={gift} onChange={setGift} rug={rug} />}
+      {rug && <details><summary>Fiche produit</summary><ProductSheet /></details>}
     </article>
   );
 }
 
+// Les articles du catalogue : les tapis, le tote bag, puis ceux ajoutés depuis l'admin.
+const catalogue = (shop) => [
+  ...RUGS.filter((r) => !shop.loaded || shop.find(r.id)).map((r) => ({ id: r.id, title: `Tapis de prière floral ${r.name.toLowerCase()}`, rug: r })),
+  ...(!shop.loaded || shop.find('tote') ? [{ id: 'tote', title: 'Tote bag Pray about it' }] : []),
+  ...shop.products.filter((p) => p.product === 'autre').map((p) => ({ id: p.id, title: p.name })),
+];
+const cards = (list, shop) => <div className="grid">{list.map((c) => <Card key={c.id} shop={shop} {...c} />)}</div>;
+
 export function Catalogue({ shop }) {
+  // Un lien « de retour en stock » mène à l'article : il n'existe qu'une fois le catalogue chargé.
+  useEffect(() => {
+    if (shop.loaded && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [shop.loaded]);
   return (
     <section className="page">
       <h1>Catalogue</h1>
-      <div className="grid">
-        {RUGS.filter((r) => !shop.loaded || shop.find(r.id)).map((r) => <Card key={r.id} id={r.id} shop={shop} title={`Tapis de prière floral ${r.name.toLowerCase()}`} rug={r} />)}
-        {(!shop.loaded || shop.find('tote')) && <Card id="tote" shop={shop} title="Tote bag Pray about it" />}
-      </div>
+      {cards(catalogue(shop), shop)}
+    </section>
+  );
+}
+
+export function Favorites({ shop }) {
+  const list = catalogue(shop).filter((c) => shop.favs.has(c.id));
+  return (
+    <section className="page">
+      <h1>Mes favoris</h1>
+      {list.length ? cards(list, shop) : (
+        <div className="center">
+          <p>Aucun favori pour le moment. Touchez le cœur d’un article pour le retrouver ici.</p>
+          <Link className="btn" to="/catalogue">Voir le catalogue</Link>
+        </div>
+      )}
+      {list.length > 0 && !shop.favs.linked() && <p className="center note"><Link className="link" to="/compte">Connectez-vous</Link> pour les retrouver sur tous vos appareils.</p>}
     </section>
   );
 }
@@ -112,12 +152,14 @@ export function About() {
 export function Faq({ shop }) {
   const { grid, payments } = shop;
   const questions = [
-    ['Comment payer ?', payments ? 'Le paiement en ligne se fait par carte bancaire, Apple Pay, Google Pay ou PayPal, sur la page sécurisée de Stripe. Apple Pay s’affiche sur les appareils Apple qui l’ont activé.' : 'Le paiement en ligne par carte bancaire ou Apple Pay ouvre bientôt.'],
+    ['Comment payer ?', payments ? 'Par carte bancaire, Apple Pay ou Google Pay sur la page sécurisée de Stripe, ou par PayPal avec votre numéro de commande. Apple Pay s’affiche sur les appareils Apple qui l’ont activé.' : 'Le paiement en ligne par carte bancaire ou Apple Pay ouvre bientôt.'],
     ['Combien coûte la livraison ?', `Les colis partent avec Mondial Relay, en point relais ou à votre domicile. Les frais suivent le tarif de Mondial Relay selon le poids du colis, sans marge de notre part${grid ? ` : à partir de ${euros(grid[0][1])}` : ''}. Le montant exact s’affiche dans le panier, avant le paiement.`],
     ['Comment choisir mon point relais ?', 'Saisissez votre code postal dans le panier : les points relais les plus proches vous sont proposés.'],
     ['Puis-je retirer ma commande à Bordeaux ?', 'Oui, sans frais d’envoi. Choisissez un créneau dans le panier, puis payez par carte en ligne ou en espèces au retrait. Nous vous confirmons le lieu.'],
     ['Y a-t-il un cadeau ?', 'Un tote bag est offert dès 85 € d’articles, dans la limite du stock.'],
     ['La boîte cadeau est-elle disponible pour tous les articles ?', 'Elle est proposée en option sur les tapis, pour 4 €.'],
+    ['Quelles sont les dimensions du tapis ?', '120 cm sur 70 cm.'],
+    ['Comment entretenir le tapis ?', 'À la main ou en machine, à 30 °C maximum.'],
     ['Quelles sont les dimensions du tote bag ?', '54 cm de largeur, 35 cm de hauteur et des anses de 30 cm.'],
     ['Comment vous contacter ?', 'En message privé sur Instagram, @am.modestya.'],
   ];

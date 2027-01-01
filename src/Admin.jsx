@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { euros } from './data.js';
 import { ClientsTab, PromosTab, ConfirmDialog, StockTab, StatsTab, SlotsTab, Settings, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
 import { slotText } from './data.js';
+import { productName } from './cart.js';
 
 // La connexion reste enregistrée sur l'appareil jusqu'à « Se déconnecter ».
 const store = (v) => {
@@ -14,7 +15,7 @@ const store = (v) => {
   return '';
 };
 
-const itemName = (i) => `${i.quantity} × ${i.product === 'tapis' ? 'Tapis' : 'Tote bag'} ${i.name}${i.gift_box === 1 ? ' (boîte cadeau)' : i.gift_box === 2 ? ' (offert)' : ''}`;
+const itemName = (i) => `${i.quantity} × ${productName(i)}${i.gift_box === 1 ? ' (boîte cadeau)' : i.gift_box === 2 ? ' (offert)' : ''}`;
 const open = (o) => o.status === 'paid' || o.status === 'to_collect';
 const waiting = (o) => !!o.paypal && o.status === 'reserved';
 const FILTERS = [

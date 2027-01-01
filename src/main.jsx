@@ -8,10 +8,11 @@ import '@fontsource/jost/500.css';
 import { add, fitToStock } from './cart.js';
 import { CartPage } from './CartPage.jsx';
 import { Admin } from './Admin.jsx';
-import { Account } from './Account.jsx';
-import { CartIcon, UserIcon } from './Icons.jsx';
+import { CartIcon, HeartIcon, UserIcon } from './Icons.jsx';
+import { useFavorites } from './favorites.js';
+import { Account, loadAccount } from './Account.jsx';
 import { CookieBanner, Welcome, useConsent } from './Popups.jsx';
-import { Home, Catalogue, About, Faq, Thanks } from './pages.jsx';
+import { Home, Catalogue, Favorites, About, Faq, Thanks } from './pages.jsx';
 import { Link, go, usePath } from './router.jsx';
 import './style.css';
 
@@ -70,6 +71,12 @@ function App() {
   const [menu, setMenu] = useState(false);
   const [cart, setCart] = useSaved('am-cart');
   const [consent, setConsent] = useConsent();
+  const favs = useFavorites();
+  // Cliente connectée : ses favoris viennent de son compte.
+  const { sync } = favs;
+  useEffect(() => {
+    if (favs.linked()) loadAccount().then((d) => sync(d.customer)).catch(() => {});
+  }, [sync]);
   // Les visites ne sont comptées qu'avec l'accord donné dans le bandeau.
   useEffect(() => { if (consent === 'yes') track('visit'); }, [consent]);
 
@@ -124,7 +131,7 @@ function App() {
 
   useEffect(() => {
     if (path === '/merci') setCart([]);
-    document.title = `${PAGES.find(([p]) => p === path)?.[1] ?? { '/panier': 'Panier', '/compte': 'Mon compte' }[path] ?? 'Commande'} - AM Modestya`;
+    document.title = `${PAGES.find(([p]) => p === path)?.[1] ?? { '/panier': 'Panier', '/compte': 'Mon compte', '/favoris': 'Mes favoris' }[path] ?? 'Commande'} - AM Modestya`;
   }, [path, setCart]);
 
   const find = (id) => products.find((p) => p.id === id);
@@ -138,6 +145,9 @@ function App() {
   }, [count]);
   const shop = {
     find,
+    products,
+    favs,
+    mail: config.mail,
     cart,
     color,
     setColor,
@@ -157,11 +167,12 @@ function App() {
 
   const page = {
     '/catalogue': <Catalogue shop={shop} />,
+    '/favoris': <Favorites shop={shop} />,
     '/qui-sommes-nous': <About />,
     '/faq': <Faq shop={shop} />,
     '/panier': <CartPage cart={cart} setCart={setCart} find={find} products={products} config={config} />,
     '/merci': <Thanks number={params.get('commande')} cash={params.has('especes')} paypal={config.paypal} cents={Number(params.get('paypal'))} />,
-    '/compte': <Account />,
+    '/compte': <Account mail={config.mail} favs={favs} />,
     '/admin': <Admin />,
   }[path] ?? <Home shop={shop} />;
 
@@ -175,6 +186,7 @@ function App() {
           ))}
         </nav>
         <div className="icons">
+          <Link to="/favoris" onClick={() => setMenu(false)} aria-current={path === '/favoris' ? 'page' : undefined} aria-label={`Mes favoris, ${favs.ids.length} article${favs.ids.length > 1 ? 's' : ''}`}><HeartIcon /></Link>
           <Link to="/compte" onClick={() => setMenu(false)} aria-current={path === '/compte' ? 'page' : undefined} aria-label="Mon compte"><UserIcon /></Link>
           <Link to="/panier" onClick={() => setMenu(false)} aria-current={path === '/panier' ? 'page' : undefined} aria-label={`Panier, ${count} article${count > 1 ? 's' : ''}`}>
             <span key={bumps} className={bumps ? 'trolley bump' : 'trolley'}>

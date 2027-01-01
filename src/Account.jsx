@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RUGS, TOTE_PHOTOS, euros, slotText } from './data.js';
+import { productName } from './cart.js';
 import { Link } from './router.jsx';
 import { paypalLink } from './paypal.js';
 
-const itemName = (i) => `${i.quantity} × ${i.product === 'tapis' ? 'Tapis' : 'Tote bag'} ${i.name}${i.gift_box === 1 ? ' (boîte cadeau)' : i.gift_box === 2 ? ' (offert)' : ''}`;
-const thumb = (i) => (i.product === 'tote' ? TOTE_PHOTOS[0][0] : RUGS.find((r) => r.id === i.variant_id)?.photos[0][0]);
+const itemName = (i) => `${i.quantity} × ${productName(i)}${i.gift_box === 1 ? ' (boîte cadeau)' : i.gift_box === 2 ? ' (offert)' : ''}`;
+const thumb = (i) => (i.product === 'autre' ? i.image && `/api/image/${i.image}` : i.product === 'tote' ? TOTE_PHOTOS[0][0] : RUGS.find((r) => r.id === i.variant_id)?.photos[0][0]);
 const waiting = (o) => o.paypal && o.status === 'reserved';
 const day = (text) => new Date(`${text.replace(' ', 'T')}Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -70,12 +71,43 @@ function Password({ label, value, onChange, ...props }) {
   );
 }
 
-function Welcome({ reload }) {
+// Lien reçu par e-mail : choisir un nouveau mot de passe.
+function Reset({ token, reload }) {
+  const [password, setPassword] = useState('');
+  const { send, busy, note } = useSend(async () => { history.replaceState(null, '', '/compte'); await reload(); });
+  return (
+    <section className="page narrow account">
+      <h1>Nouveau mot de passe</h1>
+      <form className="card-box" onSubmit={(e) => { e.preventDefault(); send('reset', { token, password }); }}>
+        <Password label="Nouveau mot de passe (8 caractères minimum)" value={password} minLength={8} autoComplete="new-password" onChange={setPassword} />
+        {note}
+        <button className="btn" disabled={busy}>Enregistrer et me connecter</button>
+      </form>
+    </section>
+  );
+}
+
+function Welcome({ reload, mail }) {
   const [mode, setMode] = useState('login');
   const [form, setForm, field] = useFields({});
   const { send, busy, note, clear } = useSend(reload);
   const signup = mode === 'signup';
   const pick = (m) => { setMode(m); clear(); };
+  const forgot = useSend(async () => {});
+
+  if (mode === 'forgot') {
+    return (
+      <section className="page narrow account">
+        <h1>Mot de passe oublié</h1>
+        <form className="card-box" onSubmit={(e) => { e.preventDefault(); forgot.send('forgot', { email: form.email }, 'Si un compte existe avec cette adresse, un e-mail vient de partir. Pensez à regarder dans les indésirables.'); }}>
+          {field('email', 'E-mail', { type: 'email', required: true, autoComplete: 'email' })}
+          {forgot.note}
+          <button className="btn" disabled={forgot.busy}>Recevoir le lien</button>
+          <button type="button" className="link" onClick={() => pick('login')}>Revenir à la connexion</button>
+        </form>
+      </section>
+    );
+  }
 
   return (
     <section className="page account">
@@ -100,7 +132,9 @@ function Welcome({ reload }) {
             {signup && <label className="check"><input type="checkbox" checked={!!form.newsletter} onChange={(e) => setForm((f) => ({ ...f, newsletter: e.target.checked }))} />Recevoir la newsletter</label>}
             {note}
             <button className="btn" disabled={busy}>{signup ? 'Créer mon compte' : 'Me connecter'}</button>
-            {!signup && <small>Mot de passe oublié ? Écrivez-nous sur Instagram.</small>}
+            {!signup && (mail
+              ? <button type="button" className="link" onClick={() => { forgot.clear(); pick('forgot'); }}>Mot de passe oublié ?</button>
+              : <small>Mot de passe oublié ? Écrivez-nous sur Instagram.</small>)}
           </form>
         </div>
         <ul className="perks">
@@ -209,15 +243,19 @@ function Security({ customer, reload }) {
   );
 }
 
-export function Account() {
+export function Account({ mail, favs }) {
   const [data, setData] = useState(null);
+  const token = location.hash.match(/^#reset=([0-9a-f]{64})$/)?.[1];
   const [tab, setTab] = useState('orders');
   const load = useCallback(() => loadAccount().then(setData).catch(() => setData({ customer: null })), []);
   useEffect(() => { load(); }, [load]);
-  const out = useSend(async () => { setTab('orders'); await load(); });
+  const out = useSend(async () => { setTab('orders'); favs.clear(); await load(); });
+  const { sync } = favs;
+  useEffect(() => sync(data?.customer), [data, sync]);
 
+  if (token) return <Reset token={token} reload={load} />;
   if (!data) return <section className="page narrow center"><p role="status">Chargement…</p></section>;
-  if (!data.customer) return <Welcome reload={load} />;
+  if (!data.customer) return <Welcome reload={load} mail={mail} />;
   const { customer, orders } = data;
   const current = orders.filter((o) => o.status !== 'completed').length;
   const missing = ['first', 'last', 'phone', 'birth', 'street', 'postcode', 'city'].filter((k) => !customer.profile[k]).length;
@@ -252,7 +290,7 @@ export function Account() {
       ) : orders.map((o) => <Order key={o.number} o={o} paypal={data.paypal} />))}
       {tab === 'orders' && <Claim reload={load} />}
       {tab === 'profile' && <Profile customer={customer} reload={load} />}
-      {tab === 'security' && <Security customer={customer} reload={load} />}
+      {tab === 'security' && <Security customer={customer} reload={async () => { const d = await loadAccount(); if (!d.customer) favs.clear(); setData(d); }} />}
     </section>
   );
 }

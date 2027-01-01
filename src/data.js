@@ -1,3 +1,5 @@
+import { productName } from './cart.js';
+
 const shots = (slug, name) => [1, 2, 3].map((n) => [`/img/${slug}-${n}.webp`, `Tapis de prière ${name}, photo ${n}`]);
 
 const giftShot = (slug, what) => [`/img/cadeau-${slug}.webp`, `La boîte cadeau du tapis : ${what}`];
@@ -13,9 +15,12 @@ export const RUGS = [
 
 export const TOTE_PHOTOS = [1, 2, 3].map((n) => [`/img/tote-${n}.webp`, `Tote bag rose Pray about it, photo ${n}`]);
 
+// Photos d'un produit ajouté depuis l'admin.
+export const addedPhotos = (p) => p.images.map((id, n) => [`/api/image/${id}`, `${p.name}, photo ${n + 1}`]);
+
 export const euros = (cents) => (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 ? 2 : 0 });
 
-export const label = (p) => (p.product === 'tapis' ? `Tapis ${p.name.toLowerCase()}` : `Tote bag ${p.name}`);
+export const label = productName;
 
 export const stockText = (p) => {
   if (!p) return 'Disponibilité momentanément indisponible';
