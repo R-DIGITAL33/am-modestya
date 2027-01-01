@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { RUGS, GIFT_PHOTO, euros, stockText } from './data.js';
 import { Rug3D } from './Rug3D.jsx';
+import { GiftBox3D } from './GiftBox3D.jsx';
 import { Gallery } from './Gallery.jsx';
 import { ToteView } from './ToteView.jsx';
 import { AddButton, BuyActions, GiftToggle, Swatches } from './Buy.jsx';
@@ -12,20 +13,25 @@ export function Home({ shop }) {
   const [gift, setGift] = useState(false);
   const look = RUGS.find((r) => r.id === color);
   const rug = find(color);
+  // Sur téléphone, le bouton est sous le tapis : on remonte pour voir la boîte se préparer.
+  const toggleGift = (on) => {
+    setGift(on);
+    if (on && scrollY > 40) scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const tote = find('tote');
   return (
     <>
       <section className="hero" style={{ backgroundColor: look.stage }}>
         <div className="show">
-          <Rug3D rug={look} />
-          <p className="tip">Glissez pour faire tourner le tapis</p>
+          {gift ? <GiftBox3D key={color} rug={look} /> : <Rug3D rug={look} />}
+          <p className="tip">{gift ? 'Votre tapis, prêt à offrir' : 'Glissez pour faire tourner le tapis'}</p>
         </div>
         <div className="panel">
           <h1>Tapis de prière brodé</h1>
           <p>Fleurs brodées, couche épaisse et douce, finitions à franges.</p>
           <Swatches rugs={RUGS} value={color} onChange={setColor} />
           <BuyActions product={rug} cart={cart} onAdd={() => add(rug, gift)} onBuy={() => buy(rug, gift)} />
-          <GiftToggle on={gift} onChange={setGift} />
+          <GiftToggle on={gift} onChange={toggleGift} />
         </div>
       </section>
 

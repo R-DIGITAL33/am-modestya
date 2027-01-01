@@ -2,7 +2,7 @@ const shots = (slug, name) => [1, 2, 3].map((n) => [`/img/${slug}-${n}.webp`, `T
 
 // size : dimensions de l'image à plat, pour garder les proportions du tapis en 3D.
 export const RUGS = [
-  { id: 'tapis-rose', name: 'Rose', dot: '#d9b4b4', stage: '#f7e0e1', flat: '/img/plat-rose.webp', size: [507, 929], photos: shots('rose', 'rose') },
+  { id: 'tapis-rose', name: 'Rose', dot: '#d9b4b4', stage: '#f7e0e1', flat: '/img/plat-rose.webp', size: [700, 1300], photos: shots('rose', 'rose') },
   { id: 'tapis-vert', name: 'Vert', dot: '#a9b39a', stage: '#e3eadc', flat: '/img/plat-vert.webp', size: [729, 1403], photos: shots('vert', 'vert') },
   { id: 'tapis-creme', name: 'Crème', dot: '#e6dabb', stage: '#f6efd8', flat: '/img/plat-creme.webp', size: [780, 1305], photos: shots('creme', 'crème') },
   { id: 'tapis-bleu', name: 'Bleu', dot: '#b5d3e0', stage: '#dcebf1', flat: '/img/plat-bleu.webp', size: [700, 1364], photos: [['/img/plat-bleu.webp', 'Tapis de prière bleu']] },
