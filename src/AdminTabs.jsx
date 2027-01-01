@@ -242,6 +242,38 @@ function Details({ product, call, reload }) {
   );
 }
 
+// Personnes à prévenir : la boutique leur écrit depuis sa propre boîte, adresses en copie cachée.
+function Waiting({ product, call, reload }) {
+  const [message, setMessage] = useState('');
+  const emails = product.waiting;
+  const name = label(product);
+  const mail = `mailto:?bcc=${emails.map(encodeURIComponent).join(',')}&subject=${encodeURIComponent(`${name} est de retour`)}&body=${encodeURIComponent(`Bonjour,\n\n${name} est de nouveau en stock sur ${location.origin}/catalogue\n\nAM Modestya`)}`;
+  const copy = () => navigator.clipboard.writeText(emails.join(', ')).then(() => setMessage('Adresses copiées. Collez-les en copie cachée (Cci).'), () => setMessage('Copie impossible : recopiez les adresses.'));
+  const done = async () => {
+    if (!confirm('Avez-vous écrit à ces personnes ? Leurs adresses seront effacées de cette liste.')) return;
+    try {
+      await call('alerts-done', { id: product.id, emails });
+      reload();
+    } catch (e) {
+      setMessage(e.message);
+    }
+  };
+  return (
+    <div className="waiting">
+      <p><b>{emails.length} {emails.length > 1 ? 'personnes attendent' : 'personne attend'} son retour</b></p>
+      <ul>{emails.map((e) => <li key={e}>{e}</li>)}</ul>
+      {product.stock > 0 ? (
+        <div className="actions">
+          <a className="btn" href={mail}>Écrire à {emails.length > 1 ? 'ces personnes' : 'cette personne'}</a>
+          <button type="button" className="link" onClick={copy}>Copier les adresses</button>
+          <button type="button" className="link" onClick={done}>C’est fait, effacer</button>
+        </div>
+      ) : <p>Remettez du stock, puis prévenez-les d’ici.</p>}
+      {message && <p role="status">{message}</p>}
+    </div>
+  );
+}
+
 function Product({ product, call, reload }) {
   const [form, setForm] = useState({ stock: product.stock, price: product.price_cents / 100, weight: product.weight_grams, active: !!product.active });
   const [message, setMessage] = useState('');
@@ -274,7 +306,6 @@ function Product({ product, call, reload }) {
       <form onSubmit={save}>
         <h2>{label(product)}</h2>
         {product.stock <= 5 && <p><b>{product.stock === 0 ? 'Épuisé' : 'Stock bas'}</b></p>}
-        {product.waiting > 0 && <p>{product.waiting} {product.waiting > 1 ? 'personnes attendent' : 'personne attend'} son retour en stock.</p>}
         <div className="fields">
           {number('stock', 'Stock', { step: 1 })}
           {number('price', 'Prix (€)', { step: '0.01' })}
@@ -286,6 +317,7 @@ function Product({ product, call, reload }) {
           <span role="status">{message}</span>
         </div>
       </form>
+      {product.waiting.length > 0 && <Waiting product={product} call={call} reload={reload} />}
       {product.product === 'autre' && <Details product={product} call={call} reload={reload} />}
     </article>
   );

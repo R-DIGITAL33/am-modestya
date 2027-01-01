@@ -71,44 +71,12 @@ function Password({ label, value, onChange, ...props }) {
   );
 }
 
-// Lien reçu par e-mail : choisir un nouveau mot de passe.
-function Reset({ token, reload }) {
-  const [password, setPassword] = useState('');
-  const { send, busy, note } = useSend(async () => { history.replaceState(null, '', '/compte'); await reload(); });
-  return (
-    <section className="page narrow account">
-      <h1>Nouveau mot de passe</h1>
-      <form className="card-box" onSubmit={(e) => { e.preventDefault(); send('reset', { token, password }); }}>
-        <Password label="Nouveau mot de passe (8 caractères minimum)" value={password} minLength={8} autoComplete="new-password" onChange={setPassword} />
-        {note}
-        <button className="btn" disabled={busy}>Enregistrer et me connecter</button>
-      </form>
-    </section>
-  );
-}
-
-function Welcome({ reload, mail }) {
+function Welcome({ reload }) {
   const [mode, setMode] = useState('login');
   const [form, setForm, field] = useFields({});
   const { send, busy, note, clear } = useSend(reload);
   const signup = mode === 'signup';
   const pick = (m) => { setMode(m); clear(); };
-  const forgot = useSend(async () => {});
-
-  if (mode === 'forgot') {
-    return (
-      <section className="page narrow account">
-        <h1>Mot de passe oublié</h1>
-        <form className="card-box" onSubmit={(e) => { e.preventDefault(); forgot.send('forgot', { email: form.email }, 'Si un compte existe avec cette adresse, un e-mail vient de partir. Pensez à regarder dans les indésirables.'); }}>
-          {field('email', 'E-mail', { type: 'email', required: true, autoComplete: 'email' })}
-          {forgot.note}
-          <button className="btn" disabled={forgot.busy}>Recevoir le lien</button>
-          <button type="button" className="link" onClick={() => pick('login')}>Revenir à la connexion</button>
-        </form>
-      </section>
-    );
-  }
-
   return (
     <section className="page account">
       <h1>Mon compte</h1>
@@ -132,9 +100,7 @@ function Welcome({ reload, mail }) {
             {signup && <label className="check"><input type="checkbox" checked={!!form.newsletter} onChange={(e) => setForm((f) => ({ ...f, newsletter: e.target.checked }))} />Recevoir la newsletter</label>}
             {note}
             <button className="btn" disabled={busy}>{signup ? 'Créer mon compte' : 'Me connecter'}</button>
-            {!signup && (mail
-              ? <button type="button" className="link" onClick={() => { forgot.clear(); pick('forgot'); }}>Mot de passe oublié ?</button>
-              : <small>Mot de passe oublié ? Écrivez-nous sur Instagram.</small>)}
+            {!signup && <small>Mot de passe oublié ? Écrivez-nous sur Instagram.</small>}
           </form>
         </div>
         <ul className="perks">
@@ -243,9 +209,8 @@ function Security({ customer, reload }) {
   );
 }
 
-export function Account({ mail, favs }) {
+export function Account({ favs }) {
   const [data, setData] = useState(null);
-  const token = location.hash.match(/^#reset=([0-9a-f]{64})$/)?.[1];
   const [tab, setTab] = useState('orders');
   const load = useCallback(() => loadAccount().then(setData).catch(() => setData({ customer: null })), []);
   useEffect(() => { load(); }, [load]);
@@ -253,9 +218,8 @@ export function Account({ mail, favs }) {
   const { sync } = favs;
   useEffect(() => sync(data?.customer), [data, sync]);
 
-  if (token) return <Reset token={token} reload={load} />;
   if (!data) return <section className="page narrow center"><p role="status">Chargement…</p></section>;
-  if (!data.customer) return <Welcome reload={load} mail={mail} />;
+  if (!data.customer) return <Welcome reload={load} />;
   const { customer, orders } = data;
   const current = orders.filter((o) => o.status !== 'completed').length;
   const missing = ['first', 'last', 'phone', 'birth', 'street', 'postcode', 'city'].filter((k) => !customer.profile[k]).length;

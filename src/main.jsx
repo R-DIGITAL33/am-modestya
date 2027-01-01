@@ -147,7 +147,6 @@ function App() {
     find,
     products,
     favs,
-    mail: config.mail,
     cart,
     color,
     setColor,
@@ -172,7 +171,7 @@ function App() {
     '/faq': <Faq shop={shop} />,
     '/panier': <CartPage cart={cart} setCart={setCart} find={find} products={products} config={config} />,
     '/merci': <Thanks number={params.get('commande')} cash={params.has('especes')} paypal={config.paypal} cents={Number(params.get('paypal'))} />,
-    '/compte': <Account mail={config.mail} favs={favs} />,
+    '/compte': <Account favs={favs} />,
     '/admin': <Admin />,
   }[path] ?? <Home shop={shop} />;
 

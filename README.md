@@ -60,8 +60,8 @@ d'abord la page à l'écran d'accueil et l'ouvrir depuis l'icône.
 ## Clientes, offres et PayPal
 
 - `/compte` : inscription, connexion, historique des commandes, profil (dont date de naissance),
-  changement d'e-mail et de mot de passe, favoris. La newsletter ne s'envoie pas depuis le site
-  (les adresses se copient depuis l'onglet Clients de l'admin).
+  changement d'e-mail et de mot de passe, favoris. Le site n'envoie aucun e-mail : pas de « mot de
+  passe oublié », et les adresses de la newsletter se copient depuis l'onglet Clients de l'admin.
 - Tote bag offert dès 85 € d'articles (avant réduction, hors livraison), dans la limite du stock.
 - Codes promo : à créer et supprimer dans l'onglet Promos de l'admin (pourcentage sur les articles,
   une fois par e-mail ou sans limite).
@@ -74,17 +74,11 @@ d'abord la page à l'écran d'accueil et l'ouvrir depuis l'icône.
 - Supprimer une commande, un compte ou une adresse de newsletter est définitif (confirmation demandée).
 - Poids : tapis 780 g, avec boîte 960 g, tote bag 200 g, plus `PACKAGING_GRAMS` pour le carton.
 
-## E-mails automatiques (Gmail)
+## Retour en stock
 
-1. Sur le compte Google de la boutique : activer la validation en deux étapes, puis créer un
-   « mot de passe d'application » (https://myaccount.google.com/apppasswords).
-2. Dans Cloudflare (Settings, Variables and Secrets), ajouter en **Secret** `SMTP_USER`
-   (l'adresse Gmail) et `SMTP_PASSWORD` (les 16 lettres). Ne jamais les mettre dans le dépôt.
-3. Dans `/admin`, « Vérifier les réglages » doit afficher « E-mails automatiques ✅ ».
-
-Envoyés : commande enregistrée, paiement PayPal reçu, colis expédié, créneau validé, retour en
-stock, mot de passe oublié. Sans ces secrets, le site fonctionne sans e-mails et masque
-« Prévenez-moi » et « Mot de passe oublié ». Gmail limite à environ 500 e-mails par jour.
+Aucun e-mail n'est envoyé par le site (à faire quand la boutique aura son nom de domaine). Sur un
+article épuisé, « Prévenez-moi » garde l'adresse ; l'onglet « Stock » de l'admin affiche la liste,
+permet d'écrire à ces personnes depuis la boîte de la boutique, puis d'effacer.
 
 ## Produits ajoutés
 

@@ -1,4 +1,4 @@
--- Produits ajoutés depuis l'admin, favoris, alertes de retour en stock et mot de passe oublié.
+-- Produits ajoutés depuis l'admin, favoris, alertes de retour en stock.
 -- SQLite ne modifie pas une contrainte : variants et order_items sont reconstruites.
 CREATE TABLE variants_new (
   id           TEXT PRIMARY KEY,
@@ -33,17 +33,11 @@ CREATE TABLE images (
   id   TEXT PRIMARY KEY,
   data TEXT NOT NULL
 );
--- « Prévenez-moi » : effacé dès que l'e-mail est parti.
+-- « Prévenez-moi » : effacé une fois que la boutique a écrit à la personne.
 CREATE TABLE alerts (
   variant_id TEXT NOT NULL,
   email      TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (variant_id, email)
-);
--- Liens « mot de passe oublié » : valables une heure, une seule fois.
-CREATE TABLE resets (
-  token_hash  TEXT PRIMARY KEY,
-  customer_id INTEGER NOT NULL,
-  expires_at  INTEGER NOT NULL
 );
 ALTER TABLE customers ADD COLUMN favorites TEXT NOT NULL DEFAULT '[]';

@@ -539,3 +539,6 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .orders article details summary { font-size: 15px; padding: 12px 0; }
 .minis { display: flex; gap: 8px; }
 .minis img { width: 60px; height: 72px; object-fit: cover; border-radius: 8px; }
+
+.waiting { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.waiting ul { margin: 4px 0; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; }
