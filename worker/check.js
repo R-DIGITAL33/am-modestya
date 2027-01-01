@@ -13,7 +13,7 @@ async function card(env) {
   try {
     // Un vrai essai d'ouverture de paiement, refermé aussitôt : rien n'est débité.
     const session = await stripe(env, 'checkout/sessions', {
-      mode: 'payment', 'payment_method_types[0]': 'card', success_url: 'https://example.com/ok',
+      mode: 'payment', 'allowed_payment_method_types[0]': 'card', success_url: 'https://example.com/ok',
       'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'eur',
       'line_items[0][price_data][unit_amount]': '100', 'line_items[0][price_data][product_data][name]': 'Essai',
     });

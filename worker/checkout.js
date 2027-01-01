@@ -13,10 +13,13 @@ export const shippingGrid = (env) => parseGrid(env.SHIPPING_GRID);
 export const homeGrid = (env) => parseGrid(env.HOME_GRID);
 export const paymentsOn = (env) => Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 
+// Version d'API figée : Stripe ne peut plus changer les paramètres sous nos pieds.
+const STRIPE_VERSION = '2026-09-30.endive';
+
 export async function stripe(env, path, params) {
   const r = await fetch(`https://api.stripe.com/v1/${path}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY.trim()}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY.trim()}`, 'Stripe-Version': STRIPE_VERSION, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(params),
   });
   const data = await r.json();
@@ -162,7 +165,7 @@ export async function checkout(request, env, ctx) {
   const params = {
     mode: 'payment',
     locale: 'fr',
-    'payment_method_types[0]': 'card', // Apple Pay en fait partie
+    'allowed_payment_method_types[0]': 'card', // carte, dont Apple Pay et Google Pay
     success_url: `${origin}/merci?commande=${number}`,
     cancel_url: `${origin}/panier?annule=${number}`,
     expires_at: String(expires),

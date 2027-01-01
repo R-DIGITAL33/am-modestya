@@ -122,3 +122,17 @@ test('la vérification des réglages explique les blocages sans montrer de secre
   assert.match(text, /Code 95 : compte non activé/);
   assert.doesNotMatch(text, /abc123|c123|TestAPI1key/);
 });
+
+test('les appels à Stripe utilisent les paramètres de la version figée', async () => {
+  const env = { ...setup(), STRIPE_SECRET_KEY: 'sk_test_x' };
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push(init);
+    return String(url).includes('stripe') ? Response.json({ id: 'cs_1' }) : new Response('<STAT>0</STAT>');
+  };
+  await call(env, 'check');
+  const sent = new URLSearchParams(String(calls[0].body));
+  assert.equal(sent.get('allowed_payment_method_types[0]'), 'card');
+  assert.equal(sent.has('payment_method_types[0]'), false);
+  assert.equal(calls[0].headers['Stripe-Version'], '2026-09-30.endive');
+});
