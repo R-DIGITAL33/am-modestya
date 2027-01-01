@@ -210,4 +210,13 @@ function App() {
   );
 }
 
+// Fondu en arrivant du compte à rebours.
+try {
+  if (sessionStorage.getItem('am-arrivee')) {
+    sessionStorage.removeItem('am-arrivee');
+    document.body.classList.add('arrivee');
+    setTimeout(() => document.body.classList.remove('arrivee'), 1800);
+  }
+} catch { /* stockage refusé : pas de fondu */ }
+
 createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>);

@@ -11,7 +11,7 @@ const ticket = (env) => createHmac('sha256', env.ADMIN_PASSWORD).update('couliss
 const html = (body, status = 200) => new Response(body, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
 
 const door = (message = '') => html(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Coulisses</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#3a0f1d;color:#fffaf7;font:16px system-ui,sans-serif}form{display:grid;gap:12px;width:min(320px,86vw);text-align:center}input,button{font:inherit;min-height:50px;border-radius:12px;border:0;padding:0 14px}button{background:#dfbd7a;color:#3a0f1d}p{margin:0;color:#f4cbcd}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4cbcd;color:#3a0f1d;font:16px system-ui,sans-serif}form{display:grid;gap:12px;width:min(320px,86vw);text-align:center}input,button{font:inherit;min-height:50px;border-radius:12px;border:0;padding:0 14px}input{background:#fffaf7}button{background:#8c2d47;color:#fffaf7}p{margin:0;color:#8c2d47}</style>
 <form method="post"><label for="m">Mot de passe</label><input id="m" name="motdepasse" type="password" required autocomplete="current-password"><button>Entrer</button>${message && `<p role="alert">${message}</p>`}</form></html>`, message ? 401 : 200);
 
 const countdown = async (request, env) => html((await env.ASSETS.fetch(new Request(new URL('/bientot', request.url)))).body);
@@ -22,9 +22,13 @@ export const opened = (env) => !env.OUVERTURE || Date.now() >= Date.parse(env.OU
 export async function gate(request, env) {
   const { pathname } = new URL(request.url);
   if (pathname === '/api/ouverture') return Response.json({ at: env.OUVERTURE ?? null, now: Date.now() }, { headers: { 'Cache-Control': 'no-store' } });
+  const path = pathname.replace(/\/+$/, '') || '/';
+  // « /coulisses/sortir » oublie l'appareil : on revoit le site comme le public.
+  if (path === '/coulisses/sortir') {
+    return new Response(null, { status: 303, headers: { Location: '/', 'Cache-Control': 'no-store', 'Set-Cookie': `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax` } });
+  }
   if (opened(env) || FREE.includes(pathname)) return null;
 
-  const path = pathname.replace(/\/+$/, '') || '/';
   const cookies = (request.headers.get('cookie') ?? '').split(/;\s*/);
   const given = cookies.find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
   const inside = Boolean(env.ADMIN_PASSWORD && given && same(given, ticket(env)));

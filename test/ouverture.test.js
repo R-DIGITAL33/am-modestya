@@ -23,5 +23,7 @@ test('le mot de passe ouvre la boutique sur l’appareil, et la date l’ouvre �
   const cookie = res.headers.get('set-cookie').split(';')[0];
   assert.equal(await (await call(e, '/catalogue', { headers: { cookie } })).text(), 'fichier /catalogue');
   assert.equal(await (await call(e, '/coulisses/essai', { headers: { cookie } })).text(), 'fichier /bientot');
+  const out = await call(e, '/coulisses/sortir', { headers: { cookie } });
+  assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
   assert.equal(await (await call(env('2020-01-01T00:00:00+01:00'), '/catalogue')).text(), 'fichier /catalogue');
 });

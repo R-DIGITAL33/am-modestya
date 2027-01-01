@@ -575,3 +575,7 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .week button { min-height: 44px; padding: 0; background: #fff; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
 .week [aria-pressed="true"] { background: var(--prune); color: var(--nacre); border-color: var(--prune); }
+
+.arrivee #root { animation: arrivee 1.6s ease both; }
+@keyframes arrivee { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .arrivee #root { animation: none; } }
