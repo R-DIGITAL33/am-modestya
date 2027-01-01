@@ -230,10 +230,6 @@ footer .name { font: 500 34px var(--display); color: var(--nacre); margin-bottom
 footer .brand p:last-child { max-width: 32ch; margin: 0; }
 footer .bottom { max-width: 1120px; margin: 32px auto 0; padding-top: 18px; border-top: 1px solid rgba(244, 203, 205, .25); font-size: 13px; text-align: center; }
 
-/* Pictogrammes sous chaque tapis */
-.pictos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 12px 0; list-style: none; border-block: 1px solid var(--line); }
-.pictos li { display: grid; justify-items: center; align-content: start; gap: 6px; text-align: center; font-size: 12px; line-height: 1.3; }
-
 /* Le tapis à explorer */
 .explore { padding: 56px 16px 64px; background: #f7e6e6; text-align: center; }
 .explore .inside { display: grid; grid-template-columns: auto minmax(0, 420px); justify-content: center; align-items: center; gap: clamp(20px, 6vw, 80px); margin: 24px 0; }
@@ -563,3 +559,7 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 
 .waiting { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .waiting ul { margin: 4px 0; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; }
+
+/* Sur iPhone, un champ date ou heure sans apparence imposée garde une vraie hauteur et reste facile à toucher. */
+.orders .newslot input { -webkit-appearance: none; appearance: none; display: block; min-width: 0; min-height: 50px; background: #fff; color: var(--prune); text-align: left; }
+.orders .newslot input::-webkit-date-and-time-value { text-align: left; }

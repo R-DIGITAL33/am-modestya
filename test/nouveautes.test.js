@@ -97,3 +97,13 @@ test('un créneau est une plage horaire, avec une fin après le début', async (
   const [open] = await (await ask(env, '/api/slots')).json();
   assert.equal(open.ends_at, '18:00');
 });
+
+test('un créneau du jour reste proposé jusqu’à son heure de fin', async () => {
+  const env = setup();
+  const now = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Paris' });
+  const day = now.slice(0, 10);
+  if (now.slice(11, 16) >= '23:58') return;
+  assert.equal((await admin(env, 'slot', { starts_at: `${day}T00:00`, ends_at: '23:59', capacity: 1 })).status, 200);
+  assert.equal((await (await ask(env, '/api/slots')).json()).length, 1);
+  assert.equal((await admin(env, 'slot', { starts_at: '2000-01-01T10:00', ends_at: '11:00', capacity: 1 })).status, 400);
+});

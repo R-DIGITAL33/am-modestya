@@ -335,8 +335,11 @@ export function StockTab({ call }) {
 }
 
 export function SlotsTab({ call }) {
+  // La date est déjà remplie (demain, 14 h à 18 h) : il suffit de la changer.
+  const today = new Date().toLocaleDateString('sv-SE');
+  const tomorrow = new Date(Date.now() + 86400_000).toLocaleDateString('sv-SE');
   const [slots, reload, loadError] = useLoad(call, 'slots');
-  const [form, setForm] = useState({ date: '', from: '', to: '', capacity: 1 });
+  const [form, setForm] = useState({ date: tomorrow, from: '14:00', to: '18:00', capacity: 1 });
   const [error, setError] = useState('');
 
   const send = async (path, body) => {
@@ -352,7 +355,7 @@ export function SlotsTab({ call }) {
   return (
     <>
       <form className="fields newslot" onSubmit={(e) => { e.preventDefault(); send('slot', { starts_at: `${form.date}T${form.from}`, ends_at: form.to, capacity: Number(form.capacity) }); }}>
-        {[['date', 'Date', { type: 'date' }], ['from', 'De', { type: 'time' }], ['to', 'À', { type: 'time' }], ['capacity', 'Nombre de commandes', { type: 'number', min: 1, max: 100 }]].map(([key, name, props]) => (
+        {[['date', 'Date', { type: 'date', min: today }], ['from', 'De', { type: 'time' }], ['to', 'À', { type: 'time' }], ['capacity', 'Nombre de commandes', { type: 'number', min: 1, max: 100 }]].map(([key, name, props]) => (
           <label key={key}>{name}<input required {...props} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></label>
         ))}
         <button className="btn">Ajouter le créneau</button>

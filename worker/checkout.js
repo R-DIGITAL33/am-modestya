@@ -5,7 +5,7 @@ import { completeProfile, customerFrom, enrol } from './account.js';
 import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
 import { notifySale, saleMessage } from './push.js';
 import { count } from './events.js';
-import { TAKEN, openSlots, parisNow } from './slots.js';
+import { NOT_OVER, TAKEN, openSlots, parisNow } from './slots.js';
 
 const json = (body, status = 200) => Response.json(body, { status });
 const fail = (error, status = 400) => json({ error }, status);
@@ -176,7 +176,7 @@ export async function checkout(request, env, ctx) {
       // Si le créneau s'est rempli entre-temps, le numéro vaut NULL et toute la réservation est annulée.
       env.DB.prepare(
         `INSERT INTO orders (number, email, delivery, payment, status, total_cents, shipping_cents, weight_grams, expires_at, relay_id, relay_point, customer_name, phone, street, postcode, city, slot_id, slot_status)
-         VALUES (CASE WHEN ?15 IS NULL OR EXISTS (SELECT 1 FROM slots WHERE id = ?15 AND open = 1 AND starts_at > ?17 AND capacity > ${TAKEN}) THEN ?1 END,
+         VALUES (CASE WHEN ?15 IS NULL OR EXISTS (SELECT 1 FROM slots WHERE id = ?15 AND open = 1 AND ${NOT_OVER} > ?17 AND capacity > ${TAKEN}) THEN ?1 END,
                  ?9, ?2, ?16, ?18, ?3, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?13, ?14, ?15, CASE WHEN ?15 IS NOT NULL THEN 'pending' END)`
       ).bind(
         number, delivery, total, shipping, grams, cash || paypal ? null : new Date(expires * 1000).toISOString(), relay?.id ?? null, relay?.label ?? null,

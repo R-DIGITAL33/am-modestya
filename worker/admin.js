@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { labelsOn, makeLabel } from './mondialrelay.js';
 import { isPushEndpoint, notifySale, publicKey } from './push.js';
 import { liveCount } from './events.js';
-import { TAKEN, parisNow } from './slots.js';
+import { NOT_OVER, TAKEN, parisNow } from './slots.js';
 import { release } from './checkout.js';
 import { check } from './check.js';
 
@@ -97,7 +97,7 @@ export async function admin(request, env) {
     return Response.json(results.map((p) => ({ ...p, images: JSON.parse(p.images), waiting: alerts.filter((a) => a.variant_id === p.id).map((a) => a.email) })));
   }
   if (route === 'GET /api/admin/slots') {
-    const { results } = await env.DB.prepare(`SELECT id, starts_at, ends_at, capacity, ${TAKEN} AS taken FROM slots WHERE open = 1 AND starts_at > ?1 ORDER BY starts_at`)
+    const { results } = await env.DB.prepare(`SELECT id, starts_at, ends_at, capacity, ${TAKEN} AS taken FROM slots WHERE open = 1 AND ${NOT_OVER} > ?1 ORDER BY starts_at`)
       .bind(parisNow()).all();
     return Response.json(results);
   }
@@ -165,8 +165,9 @@ export async function admin(request, env) {
   }
   if (route === 'POST /api/admin/slot') {
     const { starts_at, ends_at, capacity } = body;
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(starts_at) || starts_at <= parisNow()) return bad('Choisissez une date à venir.');
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(ends_at) || ends_at <= starts_at.slice(11)) return bad('L’heure de fin doit être après l’heure de début.');
+    if (!/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(starts_at) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(ends_at)) return bad('Indiquez la date, l’heure de début et l’heure de fin.');
+    if (ends_at <= starts_at.slice(11)) return bad('L’heure de fin doit être après l’heure de début.');
+    if (`${starts_at.slice(0, 11)}${ends_at}` <= parisNow()) return bad('Ce créneau est déjà terminé : choisissez une date à venir.');
     if (!whole(capacity, 100) || capacity < 1) return bad('Indiquez entre 1 et 100 places.');
     await env.DB.prepare('INSERT INTO slots (starts_at, ends_at, capacity) VALUES (?1, ?2, ?3)').bind(starts_at, ends_at, capacity).run();
     return Response.json({ ok: true });
