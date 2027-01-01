@@ -1,7 +1,6 @@
 import { paypalLink } from './paypal.js';
 import { useEffect, useState } from 'react';
 import { RUGS, addedPhotos, euros, stockText } from './data.js';
-import { ProductSheet } from './ProductSheet.jsx';
 import { Rug3D } from './Rug3D.jsx';
 import { GiftBox3D } from './GiftBox3D.jsx';
 import { Gallery } from './Gallery.jsx';
@@ -55,11 +54,6 @@ export function Home({ shop }) {
         </div>
       </section>}
 
-      <section className="page narrow sheet">
-        <h2>Le tapis dans le détail</h2>
-        <ProductSheet />
-      </section>
-
       <section className="services">
         <div><h3>Point relais</h3><p>Envoi avec Mondial Relay.</p></div>
         <div><h3>Retrait à Bordeaux</h3><p>Sans frais d’envoi.</p></div>
@@ -78,14 +72,13 @@ function Card({ id, shop, title, rug }) {
   return (
     <article className="card" id={id}>
       <div className="shot">
-        {rug ? <Gallery key={String(boxShot)} photos={boxShot ? [rug.box, ...rug.photos] : rug.photos} /> : added ? <Gallery photos={addedPhotos(p)} /> : <ToteView />}
+        {rug ? <Gallery key={String(boxShot)} photos={boxShot ? [rug.box, ...rug.photos] : rug.photos} zoomable={false} /> : added ? <Gallery photos={addedPhotos(p)} zoomable={false} /> : <ToteView zoomable={false} />}
         <Heart id={id} name={title} favs={favs} />
       </div>
       <h2>{title}</h2>
       {added && p.description && <p className="desc">{p.description}</p>}
       <BuyActions product={p} cart={cart} onAdd={() => add(p, gift)} onBuy={() => buy(p, gift)} />
       {rug && <GiftToggle on={gift} onChange={setGift} rug={rug} />}
-      {rug && <details><summary>Fiche produit</summary><ProductSheet /></details>}
     </article>
   );
 }

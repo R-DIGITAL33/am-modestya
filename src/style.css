@@ -159,7 +159,6 @@ nav a:hover, nav a[aria-current] { background-size: 100% 1px; }
 .gallery { display: flex; flex-direction: column; gap: 10px; }
 .frame { aspect-ratio: 4 / 5; overflow: hidden; border-radius: 16px; background: #f1e9e6; }
 .frame img { width: 100%; height: 100%; object-fit: cover; animation: fade .5s; transition: transform .6s; }
-.card .frame:hover img { transform: scale(1.04); }
 .frame img[src*="plat-"] { object-fit: contain; padding: 12px; }
 @keyframes fade { from { opacity: 0; } }
 .thumbs { display: flex; gap: 8px; }
@@ -513,15 +512,7 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .heart[aria-pressed="true"] svg { fill: var(--berry); animation: pop .4s; }
 .note { margin-top: 32px; }
 
-/* Fiche produit */
-.facts p { margin: 0 0 12px; }
-.facts dl { margin: 16px 0 0; }
-.facts dl div { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-.facts dt { font-weight: 500; }
-.facts dd { margin: 0; }
-.card details .facts { padding-bottom: 16px; font-size: 15px; }
 .card .desc { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
-.sheet h2 { text-align: center; }
 .grid > .card { min-width: 0; }
 
 /* Retour en stock */

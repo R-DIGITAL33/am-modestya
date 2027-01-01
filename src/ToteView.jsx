@@ -23,11 +23,11 @@ function Worn() {
   );
 }
 
-export function ToteView() {
+export function ToteView({ zoomable }) {
   const [worn, setWorn] = useState(false);
   return (
     <div className="toteview">
-      {worn ? <Worn /> : <Gallery photos={TOTE_PHOTOS} />}
+      {worn ? <Worn /> : <Gallery photos={TOTE_PHOTOS} zoomable={zoomable} />}
       <button className="btn ghost" aria-pressed={worn} onClick={() => setWorn(!worn)}>{worn ? 'Revenir aux photos' : 'Le voir porté'}</button>
     </div>
   );
