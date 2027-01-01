@@ -78,7 +78,6 @@ export function Catalogue({ shop }) {
   return (
     <section className="page">
       <h1>Catalogue</h1>
-      <img className="banner" src="/img/collection.webp" alt="Les tapis de prière côte à côte dans leurs différentes couleurs" />
       <div className="grid">
         {RUGS.filter((r) => !shop.loaded || shop.find(r.id)).map((r) => <Card key={r.id} id={r.id} shop={shop} title={`Tapis ${r.name.toLowerCase()}`} rug={r} />)}
         {(!shop.loaded || shop.find('tote')) && <Card id="tote" shop={shop} title="Tote bag Pray about it" />}

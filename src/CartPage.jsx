@@ -3,6 +3,7 @@ import { GIFT_CENTS, add, canAdd, cartGrams, removeOne, shippingFor, totalCents 
 import { RUGS, TOTE_PHOTOS, euros, label, slotText } from './data.js';
 import { Link } from './router.jsx';
 import { StreetField, useTowns } from './address.jsx';
+import { WalletButton, applePay } from './Wallet.jsx';
 
 const FIELDS = [
   ['first', 'Prénom', 'given-name'],
@@ -269,10 +270,8 @@ export function CartPage({ cart, setCart, find, products, config }) {
 
           {config.payments && !cash && (
             <div className="express">
-              <button type="button" className="btn" disabled={shipping === null || needRelay || needSlot || sending} onClick={() => order(true)}>
-                Payer en express avec Apple Pay ou Google Pay
-              </button>
-              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : 'Avec Apple Pay ou Google Pay, vos coordonnées se remplissent toutes seules.'}</small>
+              <WalletButton disabled={shipping === null || needRelay || needSlot || sending} onClick={() => order(true)} />
+              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : `Avec ${applePay ? 'Apple' : 'Google'} Pay, vos coordonnées se remplissent toutes seules.`}</small>
               <p>ou remplissez vos coordonnées</p>
             </div>
           )}
@@ -293,6 +292,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
         </div>
 
         <div className="summary">
+          <div className="recap">
           <h2>Récapitulatif</h2>
           <dl>
             <div><dt>{count} article{count > 1 ? 's' : ''}</dt><dd>{euros(subtotal)}</dd></div>
@@ -300,6 +300,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
             <div className="total"><dt>Total</dt><dd>{euros(subtotal + (shipping ?? 0))}</dd></div>
           </dl>
           {delivery === 'relay' && relay && <p className="chosen">Point relais : {relay.name}</p>}
+          </div>
           <div className="paybar">
             <span>{euros(subtotal + (shipping ?? 0))}</span>
             <button className="btn" disabled={!ready || needRelay || needSlot || sending}>
@@ -307,7 +308,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
             </button>
           </div>
           {error && <p role="alert">{error}</p>}
-          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Paiement sécurisé par Stripe, par carte ou Apple Pay.'}</p>
+          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Paiement sécurisé par Stripe : carte, Apple Pay ou Google Pay.'}</p>
           <Link className="link" to="/catalogue">Continuer mes achats</Link>
         </div>
       </form>
