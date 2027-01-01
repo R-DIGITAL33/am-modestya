@@ -68,6 +68,29 @@ async function open(request, env, id) {
   return json({ ok: true }, 200, { 'Set-Cookie': cookie(request, token, DAYS * 86400) });
 }
 
+// Compte créé (ou rouvert) depuis le panier : les coordonnées du formulaire servent d'inscription.
+export async function enrol(request, env, person, password) {
+  const email = person.email.trim().toLowerCase();
+  if (!strong(password)) return { error: 'Choisissez un mot de passe d’au moins 8 caractères.', status: 400 };
+  const c = await env.DB.prepare('SELECT * FROM customers WHERE email = ?1').bind(email).first();
+  let id = c?.id;
+  if (c) {
+    const refused = await checkPassword(env, c, password);
+    if (refused) {
+      const error = refused.status === 429 ? 'Trop d’essais sur ce compte. Réessayez dans un quart d’heure.' : 'Un compte existe déjà avec cet e-mail. Entrez son mot de passe, ou décochez « Créer mon compte ».';
+      return { error, status: refused.status === 429 ? 429 : 400 };
+    }
+  } else {
+    const salt = random();
+    const row = await env.DB.prepare('INSERT OR IGNORE INTO customers (email, password_hash, salt) VALUES (?1, ?2, ?3) RETURNING id')
+      .bind(email, await derive(password, salt), salt).first();
+    if (!row) return { error: 'Réessayez.', status: 409 };
+    id = row.id;
+  }
+  const session = await open(request, env, id);
+  return { who: { id, email, profile: c?.profile ?? null }, cookie: session.headers.get('set-cookie') };
+}
+
 async function me(request, env) {
   const c = await customerFrom(request, env);
   if (!c) return json({ customer: null });
@@ -109,6 +132,15 @@ export async function account(request, env) {
     const refused = await checkPassword(env, c ?? null, body.password);
     if (refused) return refused;
     return open(request, env, c.id);
+  }
+  // Ancienne commande passée sans compte : il faut son numéro et le même e-mail.
+  if (route === 'POST /api/account/claim') {
+    const who = await customerFrom(request, env);
+    if (!who) return fail('Reconnectez-vous.', 401);
+    const number = String(body.number ?? '').trim().toUpperCase();
+    const row = await env.DB.prepare('UPDATE orders SET customer_id = ?1 WHERE number = ?2 AND lower(email) = ?3 AND customer_id IS NULL RETURNING id')
+      .bind(who.id, number, who.email).first();
+    return row ? json({ ok: true }) : fail('Aucune commande à ajouter avec ce numéro et votre e-mail.');
   }
   if (['POST /api/account/profile', 'POST /api/account/email', 'POST /api/account/password'].includes(route)) {
     const who = await customerFrom(request, env);

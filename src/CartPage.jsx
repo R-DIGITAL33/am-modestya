@@ -159,11 +159,16 @@ export function CartPage({ cart, setCart, find, products, config }) {
       // stockage indisponible
     }
   };
+  // Sans compte, le formulaire sert aussi d'inscription (le mot de passe n'est gardé nulle part).
+  const [member, setMember] = useState(null);
+  const [join, setJoin] = useState(true);
+  const [password, setPassword] = useState('');
   // Cliente connectée : ses coordonnées sont déjà remplies.
   useEffect(() => {
     loadAccount()
       .then(({ customer: c }) => {
         if (!c) return;
+        setMember(c.email);
         const { birth, ...profile } = c.profile;
         setCustomer((now) => (now.first || now.street ? now : { ...profile, email: c.email }));
       })
@@ -223,7 +228,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
     setSending(true);
     setError('');
     try {
-      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, promo: promo || undefined, payment: method ?? (cash ? 'cash' : 'card') }) });
+      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, promo: promo || undefined, password: !express && !member && join ? password : undefined, payment: method ?? (cash ? 'cash' : 'card') }) });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
       // Si la cliente revient sans payer, ce numéro sert à libérer les articles réservés.
@@ -359,8 +364,33 @@ export function CartPage({ cart, setCart, find, products, config }) {
                 <datalist id="towns">{towns.map((t) => <option key={t} value={t} />)}</datalist>
               </>
             )}
+            {member ? (
+              <p className="member">La commande sera enregistrée dans votre compte {member}.</p>
+            ) : (
+              <>
+                <label className="keep"><input type="checkbox" checked={join} onChange={(e) => setJoin(e.target.checked)} />Créer mon compte pour suivre mes commandes</label>
+                {join && (
+                  <label className="password">
+                    Mot de passe (8 caractères minimum)
+                    <input type="password" required minLength={8} maxLength={100} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                  </label>
+                )}
+              </>
+            )}
             <label className="keep"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />Se souvenir de moi sur cet appareil</label>
           </fieldset>
+
+          {/* Les mêmes moyens de payer, sous le formulaire une fois rempli. */}
+          {!cash && (config.payments || config.paypal) && (
+            <div className="express">
+              <div className="buttons">
+                {config.payments && <button className="btn" disabled={!ready || needRelay || needSlot || sending}>Payer par carte</button>}
+                {config.paypal && <button type="button" className="paypal" disabled={shipping === null || needRelay || needSlot || sending} onClick={payPal}>Payer avec PayPal</button>}
+              </div>
+              {(needRelay || needSlot) && <small>{needRelay ? 'Choisissez d’abord votre point relais.' : 'Choisissez d’abord votre créneau.'}</small>}
+              {error && <p className="problem" role="alert">{error}</p>}
+            </div>
+          )}
         </div>
 
         <div className="summary">

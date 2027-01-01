@@ -350,6 +350,11 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .steps .slots > div > label { flex: 0 0 min(100%, 240px); box-sizing: border-box; }
 @media (max-width: 619px) { .steps .slots > div > label { flex-basis: 100%; } }
 .recap h2 { text-align: center; }
+.contact .password, .contact .member, .steps .contact > .keep { grid-column: 1 / -1; }
+.contact .member { margin: 0; font-size: 14px; }
+.express .btn { min-height: 52px; }
+.express .problem { display: block; margin: 0; color: #a1182f; }
+.express .problem::before, .express .problem::after { content: none; }
 .steps .slots > p { text-align: center; }
 @media (min-width: 620px) {
   .steps .modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -367,6 +372,8 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .code .btn { min-height: 48px; padding: 0 18px; }
 .express .buttons { display: flex; gap: 10px; }
 .express .buttons > * { flex: 1; min-width: 0; }
+/* Petit téléphone : les deux boutons l'un sous l'autre, à pleine hauteur. */
+@media (max-width: 420px) { .express .buttons { flex-direction: column; } .express .buttons > * { flex: none; } }
 .paypal { height: 52px; border: 0; border-radius: 999px; background: #ffc439; color: #003087; font-weight: 500; font-size: 18px; }
 
 /* Bandeau cookies, fenêtre de bienvenue, espace client */

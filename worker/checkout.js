@@ -1,7 +1,7 @@
 // Paiement par Stripe Checkout (carte et Apple Pay).
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
 import { GIFT_CENTS, GIFT_GRAMS, PROMOS, cartGrams, freeTote, parseGrid, promoPrice, shippingFor } from '../src/cart.js';
-import { completeProfile, customerFrom } from './account.js';
+import { completeProfile, customerFrom, enrol } from './account.js';
 import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
 import { notifySale, saleMessage } from './push.js';
 import { count } from './events.js';
@@ -152,6 +152,16 @@ export async function checkout(request, env, ctx) {
     return fail('Cet envoi n’est pas disponible pour ce panier. Le retrait à Bordeaux reste possible.', 503);
   }
 
+  let who = await customerFrom(request, env);
+  let setCookie;
+  if (!who && !express && body.password) {
+    const made = await enrol(request, env, customer, body.password);
+    if (made.error) return fail(made.error, made.status);
+    who = made.who;
+    setCookie = made.cookie;
+  }
+  const done = (data) => Response.json(data, { headers: setCookie ? { 'Set-Cookie': setCookie } : {} });
+
   const number = `AM-${crypto.randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`;
   const total = lines.reduce((sum, l) => sum + l.qty * l.unit, shipping);
   const expires = Math.floor(Date.now() / 1000) + 31 * 60; // Stripe impose 30 minutes au minimum
@@ -183,7 +193,6 @@ export async function checkout(request, env, ctx) {
   }
 
   if (paypal) await env.DB.prepare('UPDATE orders SET paypal = 1 WHERE number = ?1').bind(number).run();
-  const who = await customerFrom(request, env);
   if (who || promo) {
     await env.DB.prepare('UPDATE orders SET customer_id = ?2, promo = ?3, discount_cents = ?4 WHERE number = ?1').bind(number, who?.id ?? null, promo, discount).run();
   }
@@ -199,7 +208,7 @@ export async function checkout(request, env, ctx) {
     const alert = saleMessage(env, id).then((m) => notifySale(env, m)).catch((e) => console.error(e));
     if (ctx) ctx.waitUntil(alert);
     else await alert;
-    return json({ url: `${origin}/merci?commande=${number}&${paypal ? `paypal=${total}` : 'especes=1'}` });
+    return done({ url: `${origin}/merci?commande=${number}&${paypal ? `paypal=${total}` : 'especes=1'}` });
   }
 
   const params = {
@@ -246,7 +255,7 @@ export async function checkout(request, env, ctx) {
     const session = await stripe(env, 'checkout/sessions', params);
     await env.DB.prepare('UPDATE orders SET stripe_session = ?1 WHERE number = ?2').bind(session.id, number).run();
     await count(env, 'checkout');
-    return json({ url: session.url, number });
+    return done({ url: session.url, number });
   } catch (e) {
     console.error(e);
     await release(env, number);

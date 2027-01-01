@@ -131,8 +131,9 @@ export function Faq({ shop }) {
 
 // Commande PayPal : réservée, la cliente envoie le paiement avec son numéro de commande.
 function PayPalSteps({ number, name, cents }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => navigator.clipboard?.writeText(number).then(() => setCopied(true), () => {});
+  const [copied, setCopied] = useState('');
+  const amount = (cents / 100).toFixed(2).replace('.', ',');
+  const copy = (text, what) => navigator.clipboard?.writeText(text).then(() => setCopied(what), () => {});
   return (
     <section className="page narrow center paypal-steps">
       <h1>Plus qu’à payer sur PayPal</h1>
@@ -140,14 +141,17 @@ function PayPalSteps({ number, name, cents }) {
       <div className="number">
         <span>Votre numéro de commande</span>
         <b>{number}</b>
-        <button type="button" className="link" onClick={copy}>{copied ? 'Numéro copié' : 'Copier le numéro'}</button>
+        <button type="button" className="link" onClick={() => copy(number, 'number')}>{copied === 'number' ? 'Numéro copié' : 'Copier le numéro'}</button>
+        <span>Montant à payer</span>
+        <b>{euros(cents)}</b>
+        <button type="button" className="link" onClick={() => copy(amount, 'amount')}>{copied === 'amount' ? 'Montant copié' : 'Copier le montant'}</button>
       </div>
       <ol>
         <li>Appuyez sur le bouton ci-dessous : le numéro est copié et PayPal s’ouvre.</li>
-        <li>Vérifiez le montant : <b>{euros(cents)}</b>.</li>
+        <li>Vérifiez le montant. <b>Si la case est vide dans l’application PayPal, tapez {amount}</b>.</li>
         <li>Collez le numéro <b>{number}</b> dans le message (« Ajouter une note »), puis envoyez.</li>
       </ol>
-      <a className="btn paypal" href={paypalLink(name, cents)} target="_blank" rel="noreferrer" onClick={copy}>Payer {euros(cents)} sur PayPal</a>
+      <a className="btn paypal" href={paypalLink(name, cents)} target="_blank" rel="noreferrer" onClick={() => copy(number, 'number')}>Payer {euros(cents)} sur PayPal</a>
       <p><small>Sans le numéro, nous ne pouvons pas retrouver votre paiement. Une commande non payée peut être annulée. Gardez une capture de cette page.</small></p>
       <p><Link className="link" to="/compte">Voir mes commandes</Link></p>
     </section>

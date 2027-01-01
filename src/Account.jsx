@@ -131,7 +131,7 @@ function Order({ o, paypal }) {
       {o.delivery === 'relay' && o.relay_point && <p>Point relais : {o.relay_point}</p>}
       {waiting(o) && paypal && (
         <>
-          <p>En attente de votre paiement PayPal. Écrivez <b>{o.number}</b> dans le message du paiement.</p>
+          <p>En attente de votre paiement PayPal. Écrivez <b>{o.number}</b> dans le message du paiement. Si PayPal n’affiche pas le montant, tapez <b>{euros(o.total_cents)}</b>.</p>
           <a className="btn paypal" href={paypalLink(paypal, o.total_cents)} target="_blank" rel="noreferrer">Payer {euros(o.total_cents)} sur PayPal</a>
         </>
       )}
@@ -139,6 +139,20 @@ function Order({ o, paypal }) {
         <a className="btn ghost" href={`https://www.mondialrelay.fr/suivi-de-colis/?numeroExpedition=${encodeURIComponent(o.tracking_number)}&codePostal=${encodeURIComponent(o.postcode ?? '')}`} target="_blank" rel="noreferrer">Suivre mon colis {o.tracking_number}</a>
       )}
     </article>
+  );
+}
+
+// Rattache une commande passée sans compte avec le même e-mail.
+function Claim({ reload }) {
+  const [form, setForm, field] = useFields({});
+  const { send, busy, note } = useSend(async () => { setForm({}); await reload(); });
+  return (
+    <form className="card-box" onSubmit={(e) => { e.preventDefault(); send('claim', form, 'Commande ajoutée.'); }}>
+      <h2>Une commande passée sans compte ?</h2>
+      {field('number', 'Son numéro (AM-…), si elle a été passée avec le même e-mail', { required: true, autoCapitalize: 'characters' })}
+      {note}
+      <button className="btn ghost" disabled={busy}>Ajouter à mon compte</button>
+    </form>
   );
 }
 
@@ -236,6 +250,7 @@ export function Account() {
           <Link className="btn" to="/catalogue">Voir le catalogue</Link>
         </div>
       ) : orders.map((o) => <Order key={o.number} o={o} paypal={data.paypal} />))}
+      {tab === 'orders' && <Claim reload={load} />}
       {tab === 'profile' && <Profile customer={customer} reload={load} />}
       {tab === 'security' && <Security customer={customer} reload={load} />}
     </section>

@@ -68,6 +68,9 @@ d'abord la page à l'écran d'accueil et l'ouvrir depuis l'icône.
 - PayPal direct (`PAYPAL_ME` dans `wrangler.jsonc`) : la commande est réservée « en attente »,
   la cliente paie sur PayPal avec son numéro de commande. La boutique vérifie le montant sur PayPal
   puis appuie sur « Paiement PayPal reçu » (ou « Annuler », qui rend le stock). Rien n'est automatique.
+- Dans le panier, « Créer mon compte » (coché) inscrit la cliente avec ses coordonnées. Une commande
+  passée sans compte se rattache ensuite avec son numéro et le même e-mail.
+- L'application PayPal peut ignorer le montant d'un lien PayPal.Me : la page l'affiche à recopier.
 - Supprimer une commande, un compte ou une adresse de newsletter est définitif (confirmation demandée).
 - Poids : tapis 780 g, avec boîte 960 g, tote bag 200 g, plus `PACKAGING_GRAMS` pour le carton.
 

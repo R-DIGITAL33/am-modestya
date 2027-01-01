@@ -208,3 +208,20 @@ test('profil, e-mail et mot de passe de l’espace client', async () => {
   assert.equal((await me(changed.headers.get('set-cookie').split(';')[0])).email, 'c@d.fr');
   assert.equal((await call('account/login', { email: 'c@d.fr', password: 'motdepasse2' })).status, 200);
 });
+
+test('le formulaire du panier inscrit la cliente, et seule elle peut rattacher ses commandes', async () => {
+  const env = { ...setup(), PAYPAL_ME: 'Boutique' };
+  const buy = (password) => worker.fetch(post('/api/checkout', JSON.stringify({ delivery: 'pickup', items: [{ id: 'tote', qty: 1 }], customer, payment: 'paypal', password })), env);
+  const call = (path, body, cookie) => worker.fetch(new Request(`https://boutique.test/api/${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { cookie } }), env);
+  await buy(); // commande sans compte
+  const first = order(env).number;
+  const r = await buy('motdepasse1');
+  const cookie = r.headers.get('set-cookie').split(';')[0];
+  const mine = async () => (await (await call('account', null, cookie)).json()).orders.length;
+  assert.equal(await mine(), 1);
+  env.DB.db.prepare("UPDATE orders SET status = 'paid'").run(); // sinon la limite de commandes en attente s'applique
+  assert.equal((await buy('mauvais-mot-de-passe')).status, 400);
+  assert.equal((await call('account/claim', { number: 'AM-0000000000' }, cookie)).status, 400);
+  assert.equal((await call('account/claim', { number: first.toLowerCase() }, cookie)).status, 200);
+  assert.equal(await mine(), 2);
+});
