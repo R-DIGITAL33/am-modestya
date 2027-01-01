@@ -109,6 +109,15 @@ nav a:hover, nav a[aria-current] { background-size: 100% 1px; }
 .page .split:nth-of-type(even) img { order: 2; }
 .thanks { max-width: 24ch; margin: 40px auto 24px; text-align: center; font: 500 30px/1.25 var(--display); }
 
+.tote3d { min-width: 0; width: 100%; max-width: 560px; justify-self: center; text-align: center; }
+.tote3d canvas { display: block; width: 100%; height: min(64svh, 560px); touch-action: pan-y; cursor: grab; }
+.tote3d canvas:active { cursor: grabbing; }
+.split > .tote3d { max-width: 560px; }
+.modes { display: inline-flex; gap: 4px; padding: 4px; margin: 8px 0; border: 1px solid var(--line); border-radius: 999px; }
+.modes button { min-width: 88px; min-height: 40px; background: none; border: 0; border-radius: 999px; transition: background .3s, color .3s; }
+.modes [aria-pressed="true"] { background: var(--prune); color: var(--nacre); }
+.tote-photo { width: 100%; }
+
 .services { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; border-top: 1px solid var(--line); }
 .services div { padding: 40px 16px; }
 
@@ -162,6 +171,7 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
   .split { grid-template-columns: 1fr; padding-block: 40px; }
   .page .split:nth-of-type(even) img { order: 0; }
   .services { grid-template-columns: 1fr; }
+  .tote3d canvas { height: 52svh; }
   .services div { padding: 24px 16px; border-bottom: 1px solid var(--line); }
 }
 

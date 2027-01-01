@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { RUGS, GIFT_PHOTO, TOTE_PHOTOS, euros, stockText } from './data.js';
 import { Rug3D } from './Rug3D.jsx';
 import { Gallery } from './Gallery.jsx';
 import { AddButton, BuyActions, GiftToggle, Swatches } from './Buy.jsx';
 import { canAdd } from './cart.js';
 import { Link } from './router.jsx';
+
+// La 3D du sac se charge à part, pour ne pas ralentir l'arrivée sur le site.
+const Tote3D = lazy(() => import('./Tote3D.jsx'));
 
 export function Home({ shop }) {
   const { find, cart, add, buy, color, setColor } = shop;
@@ -28,11 +31,13 @@ export function Home({ shop }) {
         </div>
       </section>
 
-      <section className="split">
-        <img src="/img/tote-1.webp" alt="Tote bag rose brodé des mots Pray about it" loading="lazy" />
+      <section className="split" id="tote-3d">
+        <Suspense fallback={<img src="/img/tote-1.webp" alt="Tote bag rose Pray about it" />}>
+          <Tote3D />
+        </Suspense>
         <div>
           <h2>Le tote bag Pray about it</h2>
-          <p>Un grand format pour vos essentiels.</p>
+          <p>Un grand format pour vos essentiels : 54 cm sur 35, anses de 30 cm.</p>
           <p className="price"><span>{tote ? euros(tote.price_cents) : '16 €'}</span><em>{stockText(tote)}</em></p>
           <div className="actions">
             <button className="btn" disabled={!tote || !canAdd(cart, tote)} onClick={() => buy(tote)}>Acheter maintenant</button>
