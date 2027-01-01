@@ -283,10 +283,9 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .checkout form { --pad: clamp(16px, 2.6vw, 28px); display: grid; gap: 16px; }
 .steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; align-content: start; }
 .steps > *, .recap { margin: 0; min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: var(--pad); }
-.steps fieldset { gap: 10px; align-content: start; }
-/* float : le titre reste à l'intérieur du bloc au lieu de chevaucher sa bordure */
-.steps legend { float: left; width: 100%; grid-column: 1 / -1; margin: 0 0 6px; padding: 0; font: 500 24px/1.2 var(--display); text-align: center; text-wrap: balance; }
-.steps fieldset > label { min-height: 64px; }
+.steps .group { display: grid; gap: 10px; align-content: start; }
+.steps .group > h2 { grid-column: 1 / -1; margin: 0 0 6px; font-size: 24px; line-height: 1.2; text-align: center; }
+.steps .group > label { min-height: 64px; }
 .steps input[type="radio"] { flex: none; margin: 0; }
 .steps .items { list-style: none; padding-block: 4px; }
 .items li { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 16px 0; }
@@ -445,6 +444,13 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .btn.danger { background: #a1182f; border-color: #a1182f; }
 .sure { display: none; }
 .sure[open] { display: grid; gap: 12px; }
+
+/* Codes promo */
+.promoform { display: grid; gap: 4px; margin-bottom: 20px; }
+.orders .promoform input:not([type="checkbox"]) { max-width: none; margin: 0 0 8px; font-size: 16px; }
+.orders .promoform .check input { margin: 0; padding: 0; }
+.orders .tabs { flex-wrap: wrap; }
+@media (max-width: 520px) { .orders .tabs button { flex: 1 0 33%; } }
 
 /* Appli admin */
 .alerts { text-align: center; margin-bottom: 20px; }

@@ -64,7 +64,8 @@ d'abord la page à l'écran d'accueil et l'ouvrir depuis l'icône.
   branché : pas de « mot de passe oublié » ni d'envoi de newsletter (les adresses se copient depuis
   l'onglet Clients de l'admin).
 - Tote bag offert dès 85 € d'articles (avant réduction, hors livraison), dans la limite du stock.
-- Code `BIENVENUE` : 5 % sur les articles, une fois par e-mail (`src/cart.js`).
+- Codes promo : à créer et supprimer dans l'onglet Promos de l'admin (pourcentage sur les articles,
+  une fois par e-mail ou sans limite).
 - PayPal direct (`PAYPAL_ME` dans `wrangler.jsonc`) : la commande est réservée « en attente »,
   la cliente paie sur PayPal avec son numéro de commande. La boutique vérifie le montant sur PayPal
   puis appuie sur « Paiement PayPal reçu » (ou « Annuler », qui rend le stock). Rien n'est automatique.

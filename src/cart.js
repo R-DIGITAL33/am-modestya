@@ -1,8 +1,8 @@
 export const GIFT_CENTS = 400;
 export const GIFT_GRAMS = 180; // un tapis pèse 780 g, 960 g avec sa boîte
 export const FREE_TOTE_FROM = 8500; // un tote bag offert dès ce montant d'articles
-export const PROMOS = { BIENVENUE: 5 }; // code : pourcentage de remise sur les articles, une fois par cliente
-export const promoPrice = (unit, code) => Math.round((unit * (100 - (PROMOS[code] ?? 0))) / 100);
+// Prix d'un article après un code promo, en pourcentage.
+export const promoPrice = (unit, percent) => Math.round((unit * (100 - (percent ?? 0))) / 100);
 
 // Grille Mondial Relay : "1000:599,2000:799" = jusqu'à 1 kg 5,99 €, jusqu'à 2 kg 7,99 €.
 export function parseGrid(text) {

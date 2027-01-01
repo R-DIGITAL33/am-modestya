@@ -68,6 +68,12 @@ export async function admin(request, env) {
 
   if (route === 'GET /api/admin/clients') return Response.json(await clients(env));
   if (route === 'GET /api/admin/check') return Response.json(await check(env));
+  if (route === 'GET /api/admin/promos') {
+    const { results } = await env.DB.prepare(
+      `SELECT code, percent, once, (SELECT COUNT(*) FROM orders o WHERE o.promo = promos.code AND o.status IN ${SOLD}) AS uses FROM promos ORDER BY created_at DESC, code`
+    ).all();
+    return Response.json(results);
+  }
   if (route === 'GET /api/admin/stats') return Response.json(await stats(env));
   if (route === 'GET /api/admin/products') {
     const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, stock, weight_grams, active FROM variants ORDER BY rowid').all();
@@ -114,6 +120,18 @@ export async function admin(request, env) {
   }
   if (route === 'POST /api/admin/test-push') return Response.json({ sent: await notifySale(env, { title: '1 tapis vendu · 34,99 €', body: 'Exemple : 1 × Tapis rose' }) });
 
+  if (route === 'POST /api/admin/promo') {
+    const code = String(body.code ?? '').trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,20}$/.test(code)) return bad('Un code fait 3 à 20 lettres ou chiffres, sans espace.');
+    if (!whole(body.percent, 90) || body.percent < 1) return bad('La réduction va de 1 à 90 %.');
+    const row = await env.DB.prepare('INSERT OR IGNORE INTO promos (code, percent, once) VALUES (?1, ?2, ?3) RETURNING code')
+      .bind(code, body.percent, body.once === false ? 0 : 1).first();
+    return row ? Response.json({ ok: true }) : bad('Ce code existe déjà. Supprimez-le pour le recréer.', 409);
+  }
+  if (route === 'POST /api/admin/promo-delete') {
+    await env.DB.prepare('DELETE FROM promos WHERE code = ?1').bind(String(body.code ?? '')).run();
+    return Response.json({ ok: true });
+  }
   if (route === 'POST /api/admin/client-delete') {
     const email = String(body.email ?? '').toLowerCase();
     if (!email || !['newsletter', 'account'].includes(body.what)) return bad('Demande invalide.');

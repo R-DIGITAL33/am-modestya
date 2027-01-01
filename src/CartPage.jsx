@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FREE_TOTE_FROM, GIFT_CENTS, PROMOS, add, canAdd, cartGrams, freeTote, promoPrice, removeOne, shippingFor, totalCents } from './cart.js';
+import { FREE_TOTE_FROM, GIFT_CENTS, add, canAdd, cartGrams, freeTote, promoPrice, removeOne, shippingFor, totalCents } from './cart.js';
 import { loadAccount } from './Account.jsx';
 import { RUGS, TOTE_PHOTOS, euros, label, slotText } from './data.js';
 import { Link } from './router.jsx';
@@ -86,8 +86,8 @@ function RelayPicker({ suggested, grams, chosen, onChoose }) {
   }, [postcode, grams, onChoose]);
 
   return (
-    <fieldset className="relays">
-      <legend>Votre point relais</legend>
+    <div className="group relays" role="group" aria-labelledby="t-relays">
+      <h2 id="t-relays">Votre point relais</h2>
       <label className="near">
         Près du code postal
         <input inputMode="numeric" maxLength={5} value={postcode} onChange={(e) => setTyped(e.target.value)} />
@@ -107,7 +107,7 @@ function RelayPicker({ suggested, grams, chosen, onChoose }) {
           </label>
         ))}
       </div>
-    </fieldset>
+    </div>
   );
 }
 
@@ -134,30 +134,25 @@ export function CartPage({ cart, setCart, find, products, config }) {
     return () => removeEventListener('pageshow', back);
   }, []);
 
-  // Code promo : celui de la fenêtre de bienvenue est proposé tout prêt.
-  const [promo, setPromo] = useState(() => {
-    try {
-      return localStorage.getItem('am-promo') ?? '';
-    } catch {
-      return '';
-    }
-  });
+  // Code promo vérifié auprès de la boutique : { code, percent }.
+  const [promo, setPromo] = useState(null);
   const [typedCode, setTypedCode] = useState('');
   const [codeError, setCodeError] = useState('');
-  const applyCode = () => {
-    const code = typedCode.trim().toUpperCase();
-    if (!Object.hasOwn(PROMOS, code)) return setCodeError('Ce code n’existe pas.');
+  const applyCode = async () => {
     setCodeError('');
-    setPromo(code);
+    try {
+      const r = await fetch(`/api/promo?code=${encodeURIComponent(typedCode.trim())}`);
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error);
+      setPromo(data);
+      setTypedCode('');
+    } catch (e) {
+      setCodeError(e.message || 'Réessayez dans un instant.');
+    }
   };
   const dropCode = () => {
-    setPromo('');
+    setPromo(null);
     setError('');
-    try {
-      localStorage.removeItem('am-promo');
-    } catch {
-      // stockage indisponible
-    }
   };
   // Sans compte, le formulaire sert aussi d'inscription (le mot de passe n'est gardé nulle part).
   const [member, setMember] = useState(null);
@@ -189,7 +184,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
     const p = products.find((x) => x.id === l.id);
     if (!p) return sum;
     const unit = p.price_cents + (l.gift ? GIFT_CENTS : 0);
-    return sum + l.qty * (unit - promoPrice(unit, promo));
+    return sum + l.qty * (unit - promoPrice(unit, promo.percent));
   }, 0);
   const total = subtotal - discount + (shipping ?? 0);
   const hasTote = products.some((p) => p.product === 'tote' && p.stock > 0);
@@ -228,7 +223,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
     setSending(true);
     setError('');
     try {
-      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, promo: promo || undefined, password: !express && !member && join ? password : undefined, payment: method ?? (cash ? 'cash' : 'card') }) });
+      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, promo: promo?.code, password: !express && !member && join ? password : undefined, payment: method ?? (cash ? 'cash' : 'card') }) });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
       // Si la cliente revient sans payer, ce numéro sert à libérer les articles réservés.
@@ -303,8 +298,8 @@ export function CartPage({ cart, setCart, find, products, config }) {
             )}
           </ul>
 
-          <fieldset className="modes">
-            <legend>Comment recevoir votre commande ?</legend>
+          <div className="group modes" role="group" aria-labelledby="t-modes">
+            <h2 id="t-modes">Comment recevoir votre commande ?</h2>
             {MODES.map(([mode, name, hint]) => (
               <label key={mode}>
                 <input type="radio" name="delivery" checked={delivery === mode} disabled={!!grids[mode] && costs[mode] === null} onChange={() => setDelivery(mode)} />
@@ -312,12 +307,12 @@ export function CartPage({ cart, setCart, find, products, config }) {
                 <b>{price(mode)}</b>
               </label>
             ))}
-          </fieldset>
+          </div>
 
           {delivery === 'pickup' && (
             <>
-              <fieldset className="slots">
-                <legend>Votre créneau de retrait</legend>
+              <div className="group slots" role="group" aria-labelledby="t-slot">
+                <h2 id="t-slot">Votre créneau de retrait</h2>
                 {slots.length === 0 && <p>Le créneau sera convenu avec vous après la commande.</p>}
                 <div>
                   {slots.map((s) => (
@@ -327,13 +322,13 @@ export function CartPage({ cart, setCart, find, products, config }) {
                     </label>
                   ))}
                 </div>
-              </fieldset>
+              </div>
               {slots.length > 0 && (
-                <fieldset className="slots">
-                  <legend>Paiement</legend>
+                <div className="group slots" role="group" aria-labelledby="t-payment">
+                  <h2 id="t-payment">Paiement</h2>
                   <label><input type="radio" name="payment" checked={!cash} onChange={() => setPayment('card')} /><span>Maintenant, par carte, Apple Pay ou PayPal</span></label>
                   <label><input type="radio" name="payment" checked={cash} onChange={() => setPayment('cash')} /><span>En espèces, au retrait</span></label>
-                </fieldset>
+                </div>
               )}
             </>
           )}
@@ -353,8 +348,8 @@ export function CartPage({ cart, setCart, find, products, config }) {
             </div>
           )}
 
-          <fieldset className="contact">
-            <legend>{delivery === 'pickup' ? 'Vos coordonnées' : 'Votre adresse de livraison'}</legend>
+          <div className="group contact" role="group" aria-labelledby="t-contact">
+            <h2 id="t-contact">{delivery === 'pickup' ? 'Vos coordonnées' : 'Votre adresse de livraison'}</h2>
             {FIELDS.map(field)}
             {delivery !== 'pickup' && (
               <>
@@ -378,7 +373,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
               </>
             )}
             <label className="keep"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />Se souvenir de moi sur cet appareil</label>
-          </fieldset>
+          </div>
 
           {/* Les mêmes moyens de payer, sous le formulaire une fois rempli. */}
           {!cash && (config.payments || config.paypal) && (
@@ -398,12 +393,12 @@ export function CartPage({ cart, setCart, find, products, config }) {
           <h2>Récapitulatif</h2>
           <dl>
             <div><dt>{count} article{count > 1 ? 's' : ''}</dt><dd>{euros(subtotal)}</dd></div>
-            {discount > 0 && <div><dt>Code {promo}</dt><dd>−{euros(discount)}</dd></div>}
+            {discount > 0 && <div><dt>Code {promo.code}</dt><dd>−{euros(discount)}</dd></div>}
             <div><dt>Livraison</dt><dd>{price(delivery)}</dd></div>
             <div className="total"><dt>Total</dt><dd>{euros(total)}</dd></div>
           </dl>
           {promo ? (
-            <button type="button" className="link" onClick={dropCode}>Retirer le code {promo}</button>
+            <button type="button" className="link" onClick={dropCode}>Retirer le code {promo.code}</button>
           ) : (
             <div className="code">
               <input aria-label="Code promo" placeholder="Code promo" value={typedCode} onChange={(e) => setTypedCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), applyCode())} />

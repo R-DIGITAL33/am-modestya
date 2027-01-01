@@ -1,6 +1,6 @@
 // Paiement par Stripe Checkout (carte et Apple Pay).
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
-import { GIFT_CENTS, GIFT_GRAMS, PROMOS, cartGrams, freeTote, parseGrid, promoPrice, shippingFor } from '../src/cart.js';
+import { GIFT_CENTS, GIFT_GRAMS, cartGrams, freeTote, parseGrid, promoPrice, shippingFor } from '../src/cart.js';
 import { completeProfile, customerFrom, enrol } from './account.js';
 import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
 import { notifySale, saleMessage } from './push.js';
@@ -112,11 +112,14 @@ export async function checkout(request, env, ctx) {
     if (n >= 2) return fail('Vous avez déjà deux commandes PayPal en attente de paiement. Réglez-les d’abord.', 429);
   }
   const promo = String(body.promo ?? '').trim().toUpperCase() || null;
+  let percent = 0;
   if (promo) {
-    if (!Object.hasOwn(PROMOS, promo)) return fail('Ce code promo n’existe pas.');
+    const code = await env.DB.prepare('SELECT percent, once FROM promos WHERE code = ?1').bind(promo).first();
+    if (!code) return fail('Ce code promo n’existe pas.');
     if (express) return fail('Avec un code promo, remplissez vos coordonnées puis appuyez sur « Payer ».');
-    const used = await env.DB.prepare("SELECT 1 FROM orders WHERE lower(email) = lower(?1) AND promo = ?2 AND status != 'cancelled' AND (status != 'reserved' OR paypal = 1)")
-      .bind(customer.email, promo).first();
+    percent = code.percent;
+    const used = code.once && (await env.DB.prepare("SELECT 1 FROM orders WHERE lower(email) = lower(?1) AND promo = ?2 AND status != 'cancelled' AND (status != 'reserved' OR paypal = 1)")
+      .bind(customer.email, promo).first());
     if (used) return fail('Ce code a déjà été utilisé avec cet e-mail.');
   }
   const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, weight_grams, stock FROM variants WHERE active = 1').all();
@@ -138,7 +141,7 @@ export async function checkout(request, env, ctx) {
   const offered = freeTote(lines, results);
   let discount = 0;
   for (const l of lines) {
-    const unit = promo ? promoPrice(l.unit, promo) : l.unit;
+    const unit = promoPrice(l.unit, percent);
     discount += (l.unit - unit) * l.qty;
     l.unit = unit;
     if (promo) l.name += ` (code ${promo})`;

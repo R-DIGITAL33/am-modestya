@@ -33,7 +33,7 @@ export function CookieBanner({ onChoose }) {
   );
 }
 
-// Première visite : inscription à la newsletter contre le code de bienvenue.
+// Première visite : inscription à la newsletter.
 export function Welcome() {
   const dialog = useRef(null);
   const [email, setEmail] = useState('');
@@ -55,7 +55,6 @@ export function Welcome() {
     try {
       const r = await fetch('/api/newsletter', { method: 'POST', body: JSON.stringify({ email }) });
       if (!r.ok) throw new Error((await r.json()).error);
-      write('am-promo', 'BIENVENUE');
       setState('done');
     } catch (err) {
       setError(err.message || 'Inscription impossible pour le moment.');
@@ -67,18 +66,18 @@ export function Welcome() {
     <dialog className="welcome" ref={dialog} aria-labelledby="welcome-title">
       {state === 'ask' ? (
         <form onSubmit={send}>
-          <h2 id="welcome-title">5 % sur votre première commande</h2>
-          <p>Inscrivez-vous à la newsletter pour recevoir le code de bienvenue.</p>
+          <h2 id="welcome-title">Restez informée</h2>
+          <p>Inscrivez-vous à la newsletter pour suivre les nouveautés et les retours en stock.</p>
           <input type="email" required autoComplete="email" aria-label="Votre e-mail" placeholder="Votre e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
           {error && <p role="alert">{error}</p>}
-          <button className="btn">Recevoir mon code</button>
+          <button className="btn">M’inscrire</button>
           <button type="button" className="link" onClick={close}>Non merci</button>
           <small>Pour vous désinscrire, écrivez-nous sur Instagram.</small>
         </form>
       ) : (
         <div>
-          <h2 id="welcome-title">Bienvenue</h2>
-          <p>Votre code : <b>BIENVENUE</b>, 5 % sur les articles. Il vous attend dans le panier.</p>
+          <h2 id="welcome-title">C’est noté</h2>
+          <p>Votre adresse est inscrite à la newsletter.</p>
           <button className="btn" onClick={close}>Continuer</button>
         </div>
       )}

@@ -22,6 +22,11 @@ export default {
         packaging_grams: Number(env.PACKAGING_GRAMS ?? 0),
       });
     }
+    if (route === 'GET /api/promo') {
+      const code = (searchParams.get('code') ?? '').trim().toUpperCase();
+      const row = await env.DB.prepare('SELECT code, percent FROM promos WHERE code = ?1').bind(code).first();
+      return row ? Response.json(row) : Response.json({ error: 'Ce code n’existe pas.' }, { status: 404 });
+    }
     if (route === 'GET /api/relays') {
       const postcode = searchParams.get('cp') ?? '';
       if (!relaySearchOn(env) || !/^\d{5}$/.test(postcode)) return Response.json({ error: 'Saisissez un code postal à 5 chiffres.' }, { status: 400 });

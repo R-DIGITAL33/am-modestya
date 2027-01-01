@@ -268,6 +268,44 @@ const birthday = (birth) => {
   return { text: next.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }), days: Math.round((next - today) / 86400_000) };
 };
 
+export function PromosTab({ call }) {
+  const [list, setList] = useState(null);
+  const [form, setForm] = useState({ code: '', percent: '', once: true });
+  const [error, setError] = useState('');
+  const [doomed, setDoomed] = useState(null);
+  const load = useCallback(() => call('promos').then(setList).catch((e) => setError(e.message)), [call]);
+  useEffect(() => { load(); }, [load]);
+  const send = (path, body, after) => {
+    setError('');
+    call(path, body).then(() => { after?.(); return load(); }).catch((e) => setError(e.message));
+  };
+  return (
+    <>
+      <form className="promoform" onSubmit={(e) => { e.preventDefault(); send('promo', { ...form, percent: Number(form.percent) }, () => setForm({ code: '', percent: '', once: true })); }}>
+        <input aria-label="Nouveau code" placeholder="Code (ex : EID10)" required maxLength={20} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} />
+        <input aria-label="Réduction en pour cent" placeholder="Réduction en %" type="number" required min="1" max="90" step="1" value={form.percent} onChange={(e) => setForm({ ...form, percent: e.target.value })} />
+        <label className="check"><input type="checkbox" checked={form.once} onChange={(e) => setForm({ ...form, once: e.target.checked })} />Une seule fois par cliente</label>
+        <button className="btn">Ajouter le code</button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      {!list && !error && <p role="status">Chargement…</p>}
+      {list?.length === 0 && <p>Aucun code promo pour le moment.</p>}
+      {list?.map((p) => (
+        <article key={p.code}>
+          <h2>{p.code}</h2>
+          <p>−{p.percent} % sur les articles, {p.once ? 'une fois par cliente' : 'sans limite'}. Utilisé sur {p.uses} commande{p.uses > 1 ? 's' : ''} payée{p.uses > 1 ? 's' : ''}.</p>
+          <div className="actions"><button className="link danger" onClick={() => setDoomed(p.code)}>Supprimer</button></div>
+        </article>
+      ))}
+      {doomed && (
+        <ConfirmDialog title={`Supprimer le code ${doomed} ?`} onCancel={() => setDoomed(null)} onConfirm={() => { send('promo-delete', { code: doomed }); setDoomed(null); }}>
+          <p>Il ne sera plus accepté dans le panier. Les commandes déjà passées ne changent pas.</p>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
 export function ClientsTab({ call }) {
   const [doomed, setDoomed] = useState(null);
   const [failed, setFailed] = useState('');

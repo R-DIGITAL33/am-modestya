@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { euros } from './data.js';
-import { ClientsTab, ConfirmDialog, StockTab, StatsTab, SlotsTab, Settings, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
+import { ClientsTab, PromosTab, ConfirmDialog, StockTab, StatsTab, SlotsTab, Settings, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
 import { slotText } from './data.js';
 
 // La connexion reste enregistrée sur l'appareil jusqu'à « Se déconnecter ».
@@ -142,12 +142,13 @@ export function Admin() {
       <p className="live" role="status"><i />{data.live} {data.live > 1 ? 'personnes' : 'personne'} sur le site en ce moment</p>
       <Alerts call={call} />
       <div className="tabs" role="tablist">
-        {[['orders', 'Commandes'], ['clients', 'Clients'], ['slots', 'Créneaux'], ['stock', 'Stock'], ['stats', 'Stats']].map(([id, name]) => (
+        {[['orders', 'Commandes'], ['clients', 'Clients'], ['promos', 'Promos'], ['slots', 'Créneaux'], ['stock', 'Stock'], ['stats', 'Stats']].map(([id, name]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>
         ))}
       </div>
       {error && <p role="alert">{error}</p>}
       {tab === 'clients' && <ClientsTab call={call} />}
+      {tab === 'promos' && <PromosTab call={call} />}
       {tab === 'slots' && <SlotsTab call={call} />}
       {tab === 'stock' && <StockTab call={call} />}
       {tab === 'stats' && <StatsTab call={call} />}

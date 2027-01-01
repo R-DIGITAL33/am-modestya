@@ -8,7 +8,7 @@ import worker from '../worker/index.js';
 // Imite D1 avec SQLite en mémoire, à partir des vraies migrations.
 function d1() {
   const db = new DatabaseSync(':memory:');
-  for (const f of ['0001_init', '0002_telephone', '0003_poids', '0004_livraison', '0005_admin', '0006_direct', '0007_clients', '0008_paypal_poids']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  for (const f of ['0001_init', '0002_telephone', '0003_poids', '0004_livraison', '0005_admin', '0006_direct', '0007_clients', '0008_paypal_poids', '0009_promos']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const prepare = (sql, args = []) => ({
     bind: (...a) => prepare(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
@@ -142,14 +142,22 @@ test('dès 85 € d’articles, un tote bag offert est ajouté et sort du stock'
   assert.equal(sent.get('line_items[1][quantity]'), null); // rien à 0 € envoyé à Stripe
 });
 
-test('code BIENVENUE : 5 % une seule fois par e-mail', async () => {
-  const env = setup();
+test('codes promo créés et supprimés dans l’admin', async () => {
+  const env = { ...setup(), ADMIN_PASSWORD: 'secret-long' };
   fakeStripe();
-  const buy = () => worker.fetch(post('/api/checkout', JSON.stringify({ delivery: 'pickup', items: [{ id: 'tapis-rose', qty: 1 }], customer, promo: 'bienvenue' })), env);
-  assert.equal((await buy()).status, 200);
-  assert.equal(order(env).total_cents, 2755);
-  env.DB.db.prepare("UPDATE orders SET status = 'paid'").run();
+  const admin = (path, body) => worker.fetch(new Request(`https://boutique.test/api/admin/${path}`, { method: 'POST', body: JSON.stringify(body), headers: { authorization: 'Bearer secret-long' } }), env);
+  const buy = () => worker.fetch(post('/api/checkout', JSON.stringify({ delivery: 'pickup', items: [{ id: 'tapis-rose', qty: 1 }], customer, promo: 'eid10' })), env);
   assert.equal((await buy()).status, 400);
+  assert.equal((await admin('promo', { code: 'eid10', percent: 10 })).status, 200);
+  assert.equal((await admin('promo', { code: 'EID10', percent: 20 })).status, 409);
+  assert.equal((await admin('promo', { code: 'X', percent: 100 })).status, 400);
+  assert.equal((await (await worker.fetch(new Request('https://boutique.test/api/promo?code=Eid10'), env)).json()).percent, 10);
+  assert.equal((await buy()).status, 200);
+  assert.equal(order(env).total_cents, 2610);
+  env.DB.db.prepare("UPDATE orders SET status = 'paid'").run();
+  assert.equal((await buy()).status, 400); // une fois par cliente
+  await admin('promo-delete', { code: 'EID10' });
+  assert.equal((await worker.fetch(new Request('https://boutique.test/api/promo?code=EID10'), env)).status, 404);
 });
 
 test('espace client : inscription, connexion, et seules ses commandes', async () => {

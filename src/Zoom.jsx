@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const MAX = 4;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -68,7 +69,8 @@ export function Zoom({ photos, start = 0, onClose }) {
 
   const [src, alt] = photos[i];
 
-  return (
+  // Posé directement sur la page : un bloc animé autour ne peut plus l'enfermer.
+  return createPortal(
     <div className="zoom" role="dialog" aria-modal="true" aria-label={`Photo en grand : ${alt}`}>
       <div
         className="pane"
@@ -122,7 +124,8 @@ export function Zoom({ photos, start = 0, onClose }) {
           ))}
         </div>
       )}
-    </div>
+    </div>,
+    document.body
   );
 }
 

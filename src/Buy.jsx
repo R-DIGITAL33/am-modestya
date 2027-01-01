@@ -16,12 +16,12 @@ export function AddButton({ product, cart, onAdd }) {
   );
 }
 
-// La photo de la boîte montre un tapis rose : les autres couleurs ont une icône avec leur ruban.
+// La vraie photo de la boîte ; à défaut, une icône avec la couleur du ruban.
 export function GiftToggle({ on, onChange, rug }) {
   return (
     <button type="button" role="switch" aria-checked={on} className="gift" onClick={() => onChange(!on)}>
-      {rug.id === 'tapis-rose'
-        ? <img src="/img/cadeau.webp" alt="" />
+      {rug.box
+        ? <img src={rug.box[0]} alt="" />
         : <em className="boxicon" style={{ '--ribbon': rug.ribbon }} aria-hidden="true" />}
       <span><b>Offrir dans sa boîte cadeau</b>+ {euros(GIFT_CENTS)}, avec son ruban assorti</span>
       <i aria-hidden="true" />

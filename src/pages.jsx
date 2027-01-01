@@ -1,9 +1,10 @@
 import { paypalLink } from './paypal.js';
 import { useState } from 'react';
-import { RUGS, GIFT_PHOTO, euros, stockText } from './data.js';
+import { RUGS, euros, stockText } from './data.js';
 import { Rug3D } from './Rug3D.jsx';
 import { GiftBox3D } from './GiftBox3D.jsx';
 import { Gallery } from './Gallery.jsx';
+import { Zoom } from './Zoom.jsx';
 import { ToteView } from './ToteView.jsx';
 import { AddButton, BuyActions, GiftToggle, Swatches } from './Buy.jsx';
 import { canAdd } from './cart.js';
@@ -12,6 +13,7 @@ import { Link } from './router.jsx';
 export function Home({ shop }) {
   const { find, cart, add, buy, color, setColor } = shop;
   const [gift, setGift] = useState(false);
+  const [shot, setShot] = useState(false);
   // Un article masqué dans l'appli admin disparaît du site.
   const rugs = shop.loaded ? RUGS.filter((r) => find(r.id)) : RUGS;
   const look = rugs.find((r) => r.id === color) ?? rugs[0] ?? RUGS[0];
@@ -35,6 +37,8 @@ export function Home({ shop }) {
           <Swatches rugs={rugs} value={look.id} onChange={setColor} />
           <BuyActions product={rug} cart={cart} onAdd={() => add(rug, gift)} onBuy={() => buy(rug, gift)} />
           <GiftToggle on={gift} onChange={toggleGift} rug={look} />
+          {gift && look.box && <button type="button" className="link" onClick={() => setShot(true)}>Voir la photo de la boîte</button>}
+          {shot && <Zoom photos={[look.box]} start={0} onClose={() => setShot(false)} />}
         </div>
       </section>
 
@@ -64,10 +68,10 @@ function Card({ id, shop, title, rug }) {
   const { find, cart, add, buy } = shop;
   const [gift, setGift] = useState(false);
   const p = find(id);
-  const boxShot = gift && id === 'tapis-rose';
+  const boxShot = gift && !!rug?.box;
   return (
     <article className="card" id={id}>
-      {rug ? <Gallery key={String(boxShot)} photos={boxShot ? [GIFT_PHOTO, ...rug.photos] : rug.photos} /> : <ToteView />}
+      {rug ? <Gallery key={String(boxShot)} photos={boxShot ? [rug.box, ...rug.photos] : rug.photos} /> : <ToteView />}
       <h2>{title}</h2>
       <BuyActions product={p} cart={cart} onAdd={() => add(p, gift)} onBuy={() => buy(p, gift)} />
       {rug && <GiftToggle on={gift} onChange={setGift} rug={rug} />}
