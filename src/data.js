@@ -21,3 +21,7 @@ export const stockText = (p) => {
   if (p.stock === 0) return 'Épuisé';
   return p.stock <= 10 ? `Plus que ${p.stock} pièces` : 'En stock';
 };
+
+// « samedi 9 janvier à 14:00 » (l'heure saisie est déjà celle de Paris).
+export const slotText = (starts) =>
+  `${new Date(`${starts}Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} à ${starts.slice(11)}`;

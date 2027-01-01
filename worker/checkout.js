@@ -4,6 +4,7 @@ import { GIFT_CENTS, GIFT_GRAMS, cartGrams, parseGrid, shippingFor } from '../sr
 import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
 import { notifySale, saleMessage } from './push.js';
 import { count } from './events.js';
+import { TAKEN, openSlots, parisNow } from './slots.js';
 
 const json = (body, status = 200) => Response.json(body, { status });
 const fail = (error, status = 400) => json({ error }, status);
@@ -55,12 +56,14 @@ function readCustomer(c, delivery) {
   return { ...person, street, postcode, city };
 }
 
-export async function checkout(request, env) {
-  if (!paymentsOn(env)) return fail('Le paiement en ligne ouvre bientôt.', 503);
+export async function checkout(request, env, ctx) {
   const body = await request.json().catch(() => null);
   const items = readItems(body?.items);
   const delivery = body?.delivery;
   if (!items || !['relay', 'home', 'pickup'].includes(delivery)) return fail('Panier invalide.');
+  // Les espèces ne sont possibles qu'au retrait, sur un créneau.
+  const cash = body.payment === 'cash' && delivery === 'pickup';
+  if (!cash && !paymentsOn(env)) return fail('Le paiement en ligne ouvre bientôt.', 503);
   const customer = readCustomer(body.customer, delivery);
   if (customer.error) return fail(customer.error);
   // Avec la recherche Mondial Relay, la cliente choisit son point relais avant de payer.
@@ -69,6 +72,21 @@ export async function checkout(request, env) {
     const { id, name, address } = body.relay ?? {};
     if (!/^\d{4,8}$/.test(id)) return fail('Choisissez un point relais.');
     relay = { id, label: `${String(name).slice(0, 60)}, ${String(address).slice(0, 120)}` };
+  }
+  let slot = null;
+  if (delivery === 'pickup') {
+    const open = await openSlots(env);
+    if (open.length || cash) {
+      slot = open.find((s) => s.id === body.slot)?.id ?? null;
+      if (!slot) return fail('Choisissez un créneau de retrait.');
+    }
+  }
+  if (cash) {
+    // Sans paiement d'avance, on limite ce qu'une même personne peut bloquer.
+    if (items.reduce((n, l) => n + l.qty, 0) > 5) return fail('En espèces, 5 articles maximum par commande.');
+    const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE status = 'to_collect' AND (phone = ?1 OR lower(email) = lower(?2))")
+      .bind(customer.phone, customer.email).first();
+    if (n >= 2) return fail('Vous avez déjà deux réservations à retirer. Payez par carte ou retirez-les d’abord.', 429);
   }
   const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, weight_grams FROM variants WHERE active = 1').all();
   const lines = [];
@@ -100,11 +118,15 @@ export async function checkout(request, env) {
   try {
     await env.DB.batch([
       ...lines.map((l) => env.DB.prepare('UPDATE variants SET stock = stock - ?1 WHERE id = ?2').bind(l.qty, l.id)),
+      // Si le créneau s'est rempli entre-temps, le numéro vaut NULL et toute la réservation est annulée.
       env.DB.prepare(
-        "INSERT INTO orders (number, email, delivery, payment, status, total_cents, shipping_cents, weight_grams, expires_at, relay_id, relay_point, customer_name, phone, street, postcode, city) VALUES (?1, ?9, ?2, 'card', 'reserved', ?3, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?13, ?14)"
+        `INSERT INTO orders (number, email, delivery, payment, status, total_cents, shipping_cents, weight_grams, expires_at, relay_id, relay_point, customer_name, phone, street, postcode, city, slot_id, slot_status)
+         VALUES (CASE WHEN ?15 IS NULL OR EXISTS (SELECT 1 FROM slots WHERE id = ?15 AND open = 1 AND starts_at > ?17 AND capacity > ${TAKEN}) THEN ?1 END,
+                 ?9, ?2, ?16, ?18, ?3, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?13, ?14, ?15, CASE WHEN ?15 IS NOT NULL THEN 'pending' END)`
       ).bind(
-        number, delivery, total, shipping, grams, new Date(expires * 1000).toISOString(), relay?.id ?? null, relay?.label ?? null,
-        customer.email, customer.name, customer.phone, customer.street, customer.postcode, customer.city
+        number, delivery, total, shipping, grams, cash ? null : new Date(expires * 1000).toISOString(), relay?.id ?? null, relay?.label ?? null,
+        customer.email, customer.name, customer.phone, customer.street, customer.postcode, customer.city,
+        slot, cash ? 'cash' : 'card', parisNow(), cash ? 'to_collect' : 'reserved'
       ),
       ...lines.map((l) =>
         env.DB.prepare(
@@ -113,11 +135,21 @@ export async function checkout(request, env) {
       ),
     ]);
   } catch (e) {
+    if (String(e.message).includes('NOT NULL')) return fail('Ce créneau vient d’être complété. Choisissez-en un autre.', 409);
     if (String(e.message).includes('CHECK')) return fail('Le stock vient de changer. Vérifiez votre panier.', 409);
     throw e;
   }
 
   const origin = new URL(request.url).origin;
+  if (cash) {
+    await count(env, 'checkout');
+    const { id } = await env.DB.prepare('SELECT id FROM orders WHERE number = ?1').bind(number).first();
+    const alert = saleMessage(env, id).then((m) => notifySale(env, m)).catch((e) => console.error(e));
+    if (ctx) ctx.waitUntil(alert);
+    else await alert;
+    return json({ url: `${origin}/merci?commande=${number}&especes=1` });
+  }
+
   const params = {
     mode: 'payment',
     locale: 'fr',
@@ -164,14 +196,14 @@ export async function checkout(request, env) {
   }
 }
 
-// Rend le stock d'une commande encore réservée. Sans effet la deuxième fois.
-export async function release(env, number) {
-  const mine = "FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.number = ?1 AND o.status = 'reserved'";
+// Annule une commande non payée et rend le stock. Sans effet la deuxième fois.
+export async function release(env, number, status = 'reserved') {
+  const mine = "FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.number = ?1 AND o.status = ?2";
   await env.DB.batch([
     env.DB.prepare(
       `UPDATE variants SET stock = stock + (SELECT SUM(i.quantity) ${mine} AND i.variant_id = variants.id) WHERE id IN (SELECT i.variant_id ${mine})`
-    ).bind(number),
-    env.DB.prepare("UPDATE orders SET status = 'cancelled', email = '', customer_name = NULL, phone = NULL, street = NULL, postcode = NULL, city = NULL WHERE number = ?1 AND status = 'reserved'").bind(number),
+    ).bind(number, status),
+    env.DB.prepare("UPDATE orders SET status = 'cancelled', email = '', customer_name = NULL, phone = NULL, street = NULL, postcode = NULL, city = NULL WHERE number = ?1 AND status = ?2").bind(number, status),
   ]);
 }
 

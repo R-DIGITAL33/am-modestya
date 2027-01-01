@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GIFT_CENTS, add, canAdd, cartGrams, removeOne, shippingFor, totalCents } from './cart.js';
-import { RUGS, TOTE_PHOTOS, euros, label } from './data.js';
+import { RUGS, TOTE_PHOTOS, euros, label, slotText } from './data.js';
 import { Link } from './router.jsx';
 
 const FIELDS = [
@@ -17,7 +17,7 @@ const ADDRESS = [
 const MODES = [
   ['relay', 'Point relais', 'Mondial Relay, près de chez vous'],
   ['home', 'À domicile', 'Mondial Relay, à votre porte'],
-  ['pickup', 'Retrait à Bordeaux', 'Créneau convenu après la commande'],
+  ['pickup', 'Retrait à Bordeaux', 'Sans frais d’envoi'],
 ];
 
 // La saisie est gardée le temps de la visite : on la retrouve après un détour par le catalogue ou le paiement.
@@ -94,6 +94,14 @@ export function CartPage({ cart, setCart, find, products, config }) {
   const [relay, setRelay] = remember('am-relay', null);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [slots, setSlots] = useState([]);
+  const [slot, setSlot] = useState(null);
+  const [payment, setPayment] = useState('card');
+
+  useEffect(() => {
+    if (delivery !== 'pickup') return;
+    fetch('/api/slots').then((r) => r.json()).then(setSlots).catch(() => setSlots([]));
+  }, [delivery, error]);
 
   // Retour arrière depuis la page de paiement : le bouton doit redevenir actif.
   useEffect(() => {
@@ -107,7 +115,9 @@ export function CartPage({ cart, setCart, find, products, config }) {
   const grids = { relay: config.shipping_grid, home: config.home_grid };
   const shipping = costs[delivery];
   const needRelay = delivery === 'relay' && config.relay_search && !relay;
-  const ready = config.payments && shipping !== null;
+  const cash = delivery === 'pickup' && payment === 'cash' && slots.length > 0;
+  const needSlot = delivery === 'pickup' && slots.length > 0 && !slots.some((s) => s.id === slot);
+  const ready = cash || (config.payments && shipping !== null);
   const subtotal = totalCents(cart, products);
   const count = cart.reduce((n, l) => n + l.qty, 0);
 
@@ -134,7 +144,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
     setSending(true);
     setError('');
     try {
-      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, customer, relay: delivery === 'relay' ? relay : undefined }) });
+      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, payment: cash ? 'cash' : 'card' }) });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
       location.assign(data.url);
@@ -199,6 +209,30 @@ export function CartPage({ cart, setCart, find, products, config }) {
             {delivery !== 'pickup' && ADDRESS.map(field)}
           </fieldset>
 
+          {delivery === 'pickup' && (
+            <>
+              <fieldset className="slots">
+                <legend>Votre créneau de retrait</legend>
+                {slots.length === 0 && <p>Le créneau sera convenu avec vous après la commande.</p>}
+                <div>
+                  {slots.map((s) => (
+                    <label key={s.id}>
+                      <input type="radio" name="slot" checked={slot === s.id} onChange={() => setSlot(s.id)} />
+                      <span>{slotText(s.starts_at)}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {slots.length > 0 && (
+                <fieldset className="slots">
+                  <legend>Paiement</legend>
+                  <label><input type="radio" name="payment" checked={!cash} onChange={() => setPayment('card')} /><span>Maintenant, par carte ou Apple Pay</span></label>
+                  <label><input type="radio" name="payment" checked={cash} onChange={() => setPayment('cash')} /><span>En espèces, au retrait</span></label>
+                </fieldset>
+              )}
+            </>
+          )}
+
           {delivery === 'relay' && config.relay_search && (
             <RelayPicker postcode={customer.postcode?.trim() ?? ''} grams={grams} chosen={relay} onChoose={setRelay} />
           )}
@@ -214,12 +248,12 @@ export function CartPage({ cart, setCart, find, products, config }) {
           {delivery === 'relay' && relay && <p className="chosen">Point relais : {relay.name}</p>}
           <div className="paybar">
             <span>{euros(subtotal + (shipping ?? 0))}</span>
-            <button className="btn" disabled={!ready || needRelay || sending}>
-              {!ready ? 'Paiement bientôt disponible' : needRelay ? 'Choisissez un point relais' : sending ? 'Ouverture du paiement…' : 'Payer'}
+            <button className="btn" disabled={!ready || needRelay || needSlot || sending}>
+              {needSlot ? 'Choisissez un créneau' : !ready ? 'Paiement bientôt disponible' : needRelay ? 'Choisissez un point relais' : sending ? 'Un instant…' : cash ? 'Réserver' : 'Payer'}
             </button>
           </div>
           {error && <p role="alert">{error}</p>}
-          <p className="secure">Paiement sécurisé par Stripe, par carte ou Apple Pay.</p>
+          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Paiement sécurisé par Stripe, par carte ou Apple Pay.'}</p>
           <Link className="link" to="/catalogue">Continuer mes achats</Link>
         </div>
       </form>

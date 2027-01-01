@@ -115,7 +115,7 @@ export function Faq({ shop }) {
     ['Comment payer ?', payments ? 'Le paiement en ligne se fait par carte bancaire ou Apple Pay, sur la page sécurisée de Stripe. Apple Pay s’affiche sur les appareils Apple qui l’ont activé.' : 'Le paiement en ligne par carte bancaire ou Apple Pay ouvre bientôt.'],
     ['Combien coûte la livraison ?', `Les colis partent avec Mondial Relay, en point relais ou à votre domicile. Les frais suivent le tarif de Mondial Relay selon le poids du colis, sans marge de notre part${grid ? ` : à partir de ${euros(grid[0][1])}` : ''}. Le montant exact s’affiche dans le panier, avant le paiement.`],
     ['Comment choisir mon point relais ?', 'Saisissez votre adresse dans le panier : les points relais les plus proches vous sont proposés.'],
-    ['Puis-je retirer ma commande à Bordeaux ?', 'Oui, sans frais d’envoi. Nous convenons du créneau avec vous après la commande.'],
+    ['Puis-je retirer ma commande à Bordeaux ?', 'Oui, sans frais d’envoi. Choisissez un créneau dans le panier, puis payez par carte en ligne ou en espèces au retrait. Nous vous confirmons le lieu.'],
     ['La boîte cadeau est-elle disponible pour tous les articles ?', 'Elle est proposée en option sur les tapis, pour 4 €.'],
     ['Quelles sont les dimensions du tote bag ?', '54 cm de largeur, 35 cm de hauteur et des anses de 30 cm.'],
     ['Comment vous contacter ?', 'En message privé sur Instagram, @am.modestya.'],
@@ -128,11 +128,12 @@ export function Faq({ shop }) {
   );
 }
 
-export function Thanks({ number }) {
+export function Thanks({ number, cash }) {
   return (
     <section className="page narrow center">
       <h1>Merci pour votre commande</h1>
       {number && <p>Votre numéro de commande est <b>{number}</b>. Notez-le.</p>}
+      {cash && <p>Vos articles sont réservés. Vous les réglez en espèces au retrait ; nous vous confirmons le créneau et le lieu.</p>}
       <p><Link className="btn" to="/">Retour à l’accueil</Link></p>
     </section>
   );

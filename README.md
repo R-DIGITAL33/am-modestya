@@ -55,3 +55,10 @@ Commandes, stock, prix, visibilité des articles, statistiques et tunnel d'achat
 anonymes, sans cookie). « Activer le son et les notifications » enregistre l'appareil : la
 notification part quand Stripe confirme un paiement. Sur iPhone (iOS 16.4 ou plus), ajouter
 d'abord la page à l'écran d'accueil et l'ouvrir depuis l'icône.
+
+## Retrait à Bordeaux
+
+Les créneaux se créent dans `/admin`, onglet « Créneaux ». Tant qu'il n'y en a pas, le retrait
+reste possible (créneau convenu ensuite) mais le paiement en espèces n'est pas proposé. En
+espèces : 5 articles par commande et 2 réservations en attente par personne au plus. « Annuler »
+remet le stock ; une commande payée par carte se rembourse depuis Stripe.

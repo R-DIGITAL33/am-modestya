@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { euros } from './data.js';
-import { StockTab, StatsTab, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
+import { StockTab, StatsTab, SlotsTab, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
+import { slotText } from './data.js';
 
 // La connexion reste enregistrée sur l'appareil jusqu'à « Se déconnecter ».
 const store = (v) => {
@@ -15,6 +16,7 @@ const store = (v) => {
 
 const itemName = (i) => `${i.quantity} × ${i.product === 'tapis' ? 'Tapis' : 'Tote bag'} ${i.name}${i.gift_box ? ' (boîte cadeau)' : ''}`;
 const MODES = { relay: 'Point relais', home: 'Domicile', pickup: 'Retrait à Bordeaux' };
+const STATES = { to_collect: ', à encaisser en espèces', shipped: ', expédiée', completed: ', remise' };
 
 export function Admin() {
   const [password, setPassword] = useState(() => store());
@@ -118,11 +120,12 @@ export function Admin() {
       <p className="live" role="status"><i />{data.live} {data.live > 1 ? 'personnes' : 'personne'} sur le site en ce moment</p>
       <Alerts call={call} />
       <div className="tabs" role="tablist">
-        {[['orders', 'Commandes'], ['stock', 'Stock'], ['stats', 'Statistiques']].map(([id, name]) => (
+        {[['orders', 'Commandes'], ['slots', 'Créneaux'], ['stock', 'Stock'], ['stats', 'Statistiques']].map(([id, name]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>
         ))}
       </div>
       {error && <p role="alert">{error}</p>}
+      {tab === 'slots' && <SlotsTab call={call} />}
       {tab === 'stock' && <StockTab call={call} />}
       {tab === 'stats' && <StatsTab call={call} />}
       {tab === 'orders' && (
@@ -132,7 +135,8 @@ export function Admin() {
       {data.orders.map((o) => (
         <article key={o.number}>
           <h2>{o.customer_name || o.email}</h2>
-          <p>{o.number}, {euros(o.total_cents)}, {MODES[o.delivery]}{o.status === 'shipped' ? ', expédiée' : ''}</p>
+          <p>{o.number}, {euros(o.total_cents)}, {MODES[o.delivery]}{STATES[o.status] ?? ''}</p>
+          {o.starts_at && <p><b>Retrait {slotText(o.starts_at)}</b>, {o.slot_status === 'confirmed' ? 'créneau validé' : 'à valider'}</p>}
           <p>{o.items.map(itemName).join(', ')}</p>
           <p>{o.delivery === 'relay' ? o.relay_point : o.delivery === 'home' ? `${o.street}, ${o.postcode} ${o.city}` : ''}</p>
           <p>{[o.phone, o.email].filter(Boolean).join(', ')}</p>
@@ -143,10 +147,19 @@ export function Admin() {
             {data.labels && o.delivery !== 'pickup' && !o.label_url && o.status === 'paid' && (
               <button className="btn" disabled={busy === o.number} onClick={() => act('label', o.number)}>Créer le bordereau</button>
             )}
-            {o.status === 'paid' && (
-              <button className="link" disabled={busy === o.number} onClick={() => act('shipped', o.number)}>
-                {o.delivery === 'pickup' ? 'Marquer comme remise' : 'Marquer comme expédiée'}
+            {o.slot_status === 'pending' && ['paid', 'to_collect'].includes(o.status) && (
+              <button className="btn" disabled={busy === o.number} onClick={() => act('confirm', o.number)}>Valider le créneau</button>
+            )}
+            {o.delivery === 'pickup' && ['paid', 'to_collect'].includes(o.status) && (
+              <button className="link" disabled={busy === o.number} onClick={() => act('collected', o.number)}>
+                {o.status === 'to_collect' ? 'Payée et remise' : 'Marquer comme remise'}
               </button>
+            )}
+            {o.delivery !== 'pickup' && o.status === 'paid' && (
+              <button className="link" disabled={busy === o.number} onClick={() => act('shipped', o.number)}>Marquer comme expédiée</button>
+            )}
+            {o.status === 'to_collect' && (
+              <button className="link" disabled={busy === o.number} onClick={() => confirm('Annuler cette réservation et remettre les articles en stock ?') && act('cancel', o.number)}>Annuler</button>
             )}
           </div>
         </article>

@@ -3,8 +3,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { labelsOn, makeLabel } from './mondialrelay.js';
 import { isPushEndpoint, notifySale, publicKey } from './push.js';
 import { liveCount } from './events.js';
+import { TAKEN, parisNow } from './slots.js';
+import { release } from './checkout.js';
 
-const SOLD = "('paid', 'shipped', 'completed', 'to_collect')";
+const SOLD = "('paid', 'shipped', 'completed')"; // les espèces comptent une fois encaissées
 const bad = (error, status = 400) => Response.json({ error }, { status });
 const whole = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
 
@@ -35,7 +37,7 @@ export async function admin(request, env) {
   const route = `${request.method} ${new URL(request.url).pathname}`;
   if (route === 'GET /api/admin/orders') {
     const filter = "o.status NOT IN ('reserved', 'cancelled')";
-    const { results: orders } = await env.DB.prepare(`SELECT o.* FROM orders o WHERE ${filter} ORDER BY o.id DESC LIMIT 100`).all();
+    const { results: orders } = await env.DB.prepare(`SELECT o.*, s.starts_at FROM orders o LEFT JOIN slots s ON s.id = o.slot_id WHERE ${filter} ORDER BY o.id DESC LIMIT 100`).all();
     const { results: items } = await env.DB.prepare(
       `SELECT i.order_id, i.quantity, i.gift_box, v.product, v.name FROM order_items i JOIN variants v ON v.id = i.variant_id
        WHERE i.order_id IN (SELECT o.id FROM orders o WHERE ${filter} ORDER BY o.id DESC LIMIT 100)`
@@ -46,6 +48,11 @@ export async function admin(request, env) {
   if (route === 'GET /api/admin/stats') return Response.json(await stats(env));
   if (route === 'GET /api/admin/products') {
     const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, stock, weight_grams, active FROM variants ORDER BY rowid').all();
+    return Response.json(results);
+  }
+  if (route === 'GET /api/admin/slots') {
+    const { results } = await env.DB.prepare(`SELECT id, starts_at, capacity, ${TAKEN} AS taken FROM slots WHERE open = 1 AND starts_at > ?1 ORDER BY starts_at`)
+      .bind(parisNow()).all();
     return Response.json(results);
   }
   if (route === 'GET /api/admin/push-key') return Response.json({ key: await publicKey(env) });
@@ -61,6 +68,17 @@ export async function admin(request, env) {
       .bind(id, stock, price_cents, weight_grams, active ? 1 : 0, was)
       .first();
     return row ? Response.json({ ok: true }) : bad('Le stock a changé entre-temps. Vérifiez-le puis enregistrez à nouveau.', 409);
+  }
+  if (route === 'POST /api/admin/slot') {
+    const { starts_at, capacity } = body;
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(starts_at) || starts_at <= parisNow()) return bad('Choisissez une date à venir.');
+    if (!whole(capacity, 100) || capacity < 1) return bad('Indiquez entre 1 et 100 places.');
+    await env.DB.prepare('INSERT INTO slots (starts_at, capacity) VALUES (?1, ?2)').bind(starts_at, capacity).run();
+    return Response.json({ ok: true });
+  }
+  if (route === 'POST /api/admin/slot-close') {
+    await env.DB.prepare('UPDATE slots SET open = 0 WHERE id = ?1').bind(Number(body.id)).run();
+    return Response.json({ ok: true });
   }
   if (route === 'POST /api/admin/subscribe') {
     if (typeof body.endpoint !== 'string' || !isPushEndpoint(body.endpoint)) return bad('Appareil non reconnu.');
@@ -78,6 +96,12 @@ export async function admin(request, env) {
   if (route === 'POST /api/admin/label') await makeLabel(env, number);
   else if (route === 'POST /api/admin/shipped') {
     await env.DB.prepare("UPDATE orders SET status = 'shipped' WHERE number = ?1 AND status = 'paid'").bind(number).run();
+  } else if (route === 'POST /api/admin/confirm') {
+    await env.DB.prepare("UPDATE orders SET slot_status = 'confirmed' WHERE number = ?1 AND slot_id IS NOT NULL").bind(number).run();
+  } else if (route === 'POST /api/admin/collected') {
+    await env.DB.prepare("UPDATE orders SET status = 'completed' WHERE number = ?1 AND delivery = 'pickup' AND status IN ('paid', 'to_collect')").bind(number).run();
+  } else if (route === 'POST /api/admin/cancel') {
+    await release(env, number, 'to_collect'); // jamais une commande déjà payée par carte
   } else return bad('Introuvable', 404);
   return Response.json({ ok: true });
 }

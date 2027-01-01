@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { euros, label } from './data.js';
+import { euros, label, slotText } from './data.js';
 
 // Son de caisse « cha-ching », joué quand une vente arrive pendant que l'appli est ouverte.
 let audio;
@@ -146,6 +146,41 @@ export function StockTab({ call }) {
   const [products, reload, error] = useLoad(call, 'products');
   if (!products) return <p role="status">{error || 'Chargement…'}</p>;
   return products.map((p) => <Product key={p.id} product={p} call={call} reload={reload} />);
+}
+
+export function SlotsTab({ call }) {
+  const [slots, reload, loadError] = useLoad(call, 'slots');
+  const [form, setForm] = useState({ starts_at: '', capacity: 1 });
+  const [error, setError] = useState('');
+
+  const send = async (path, body) => {
+    setError('');
+    try {
+      await call(path, body);
+    } catch (e) {
+      setError(e.message);
+    }
+    reload();
+  };
+
+  return (
+    <>
+      <form className="fields newslot" onSubmit={(e) => { e.preventDefault(); send('slot', { starts_at: form.starts_at, capacity: Number(form.capacity) }); }}>
+        <label>Date et heure<input type="datetime-local" required value={form.starts_at} onChange={(e) => setForm({ ...form, starts_at: e.target.value })} /></label>
+        <label>Places<input type="number" required min="1" max="100" value={form.capacity} onChange={(e) => setForm({ ...form, capacity: e.target.value })} /></label>
+        <button className="btn">Ajouter le créneau</button>
+      </form>
+      {(error || loadError) && <p role="alert">{error || loadError}</p>}
+      {slots?.length === 0 && <p>Aucun créneau à venir. Tant qu’il n’y en a pas, le paiement en espèces n’est pas proposé.</p>}
+      {slots?.map((s) => (
+        <article key={s.id}>
+          <p><b>{slotText(s.starts_at)}</b></p>
+          <p>{s.taken} réservé{s.taken > 1 ? 's' : ''} sur {s.capacity}</p>
+          <button type="button" className="link" onClick={() => confirm('Fermer ce créneau ? Les commandes déjà prises restent.') && send('slot-close', { id: s.id })}>Fermer ce créneau</button>
+        </article>
+      ))}
+    </>
+  );
 }
 
 // Barres d'une seule teinte, la valeur écrite à côté.
