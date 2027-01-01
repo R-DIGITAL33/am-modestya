@@ -127,7 +127,7 @@ function Order({ o, paypal }) {
       <ul className="lines">
         {o.items.map((i) => <li key={`${i.variant_id}-${i.gift_box}`}><img src={thumb(i)} alt="" />{itemName(i)}</li>)}
       </ul>
-      {o.starts_at && <p>Retrait {slotText(o.starts_at)}</p>}
+      {o.starts_at && <p>Retrait {slotText(o.starts_at, o.ends_at)}</p>}
       {o.delivery === 'relay' && o.relay_point && <p>Point relais : {o.relay_point}</p>}
       {waiting(o) && paypal && (
         <>

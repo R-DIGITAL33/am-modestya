@@ -28,6 +28,6 @@ export const stockText = (p) => {
   return p.stock <= 10 ? `Plus que ${p.stock} pièces` : 'En stock';
 };
 
-// « samedi 9 janvier à 14:00 » (l'heure saisie est déjà celle de Paris).
-export const slotText = (starts) =>
-  `${new Date(`${starts}Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} à ${starts.slice(11)}`;
+// « samedi 9 janvier de 14:00 à 18:00 » (les heures saisies sont déjà celles de Paris).
+export const slotText = (starts, ends) =>
+  `${new Date(`${starts}Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} ${ends ? `de ${starts.slice(11)} à ${ends}` : `à ${starts.slice(11)}`}`;

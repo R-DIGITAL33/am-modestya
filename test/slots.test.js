@@ -37,7 +37,7 @@ test('une réservation en espèces prend une place et du stock, l’annulation l
   const env = setup();
   assert.equal((await book(env, 1)).status, 400); // aucun créneau
   assert.equal((await admin(env, 'slot', { starts_at: '2000-01-01T10:00', capacity: 1 })).status, 400);
-  await admin(env, 'slot', { starts_at: '2099-01-02T14:00', capacity: 1 });
+  await admin(env, 'slot', { starts_at: '2099-01-02T14:00', ends_at: '18:00', capacity: 1 });
   const [slot] = await slots(env);
   const done = await (await book(env, slot.id)).json();
   assert.match(done.url, /\/merci\?commande=AM-\w+&especes=1$/);
@@ -57,7 +57,7 @@ test('une réservation en espèces prend une place et du stock, l’annulation l
 
 test('on ne bloque pas le stock sans limite, et une remise encaisse la vente', async () => {
   const env = setup();
-  await admin(env, 'slot', { starts_at: '2099-01-02T14:00', capacity: 10 });
+  await admin(env, 'slot', { starts_at: '2099-01-02T14:00', ends_at: '18:00', capacity: 10 });
   const [slot] = await slots(env);
   assert.equal((await book(env, slot.id, 1, 6)).status, 400);
   await book(env, slot.id);

@@ -318,7 +318,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
                   {slots.map((s) => (
                     <label key={s.id}>
                       <input type="radio" name="slot" checked={slot === s.id} onChange={() => setSlot(s.id)} />
-                      <span>{slotText(s.starts_at)}</span>
+                      <span>{slotText(s.starts_at, s.ends_at)}</span>
                     </label>
                   ))}
                 </div>

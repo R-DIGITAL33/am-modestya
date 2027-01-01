@@ -8,7 +8,7 @@ import worker from '../worker/index.js';
 // Imite D1 avec SQLite en mémoire, à partir des vraies migrations.
 function d1() {
   const db = new DatabaseSync(':memory:');
-  for (const f of ['0001_init', '0002_telephone', '0003_poids', '0004_livraison', '0005_admin', '0006_direct', '0007_clients', '0008_paypal_poids', '0009_promos', '0010_produits_favoris_emails']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  for (const f of ['0001_init', '0002_telephone', '0003_poids', '0004_livraison', '0005_admin', '0006_direct', '0007_clients', '0008_paypal_poids', '0009_promos', '0010_produits_favoris_emails', '0011_plage_creneaux']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const prepare = (sql, args = []) => ({
     bind: (...a) => prepare(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),

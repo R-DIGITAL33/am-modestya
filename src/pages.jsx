@@ -4,6 +4,8 @@ import { RUGS, addedPhotos, euros, stockText } from './data.js';
 import { Rug3D } from './Rug3D.jsx';
 import { GiftBox3D } from './GiftBox3D.jsx';
 import { Gallery } from './Gallery.jsx';
+import { Explore } from './Explore.jsx';
+import { Facts } from './Facts.jsx';
 import { ToteView } from './ToteView.jsx';
 import { AddButton, BuyActions, GiftToggle, Heart, Restock, Swatches } from './Buy.jsx';
 import { canAdd } from './cart.js';
@@ -54,6 +56,8 @@ export function Home({ shop }) {
         </div>
       </section>}
 
+      <Explore />
+
       <section className="services">
         <div><h3>Point relais</h3><p>Envoi avec Mondial Relay.</p></div>
         <div><h3>Retrait à Bordeaux</h3><p>Sans frais d’envoi.</p></div>
@@ -76,6 +80,7 @@ function Card({ id, shop, title, rug }) {
         <Heart id={id} name={title} favs={favs} />
       </div>
       <h2>{title}</h2>
+      {rug && <Facts />}
       {added && p.description && <p className="desc">{p.description}</p>}
       <BuyActions product={p} cart={cart} onAdd={() => add(p, gift)} onBuy={() => buy(p, gift)} />
       {rug && <GiftToggle on={gift} onChange={setGift} rug={rug} />}

@@ -168,7 +168,7 @@ export function Admin() {
           <h2>{o.customer_name || o.email}</h2>
           <p><span className="step">{step(o)}</span></p>
           <p>{o.number}, {new Date(`${o.created_at.replace(' ', 'T')}Z`).toLocaleDateString('fr-FR')}, {euros(o.total_cents)}, {MODES[o.delivery]}{o.promo ? `, code ${o.promo}` : ''}</p>
-          {o.starts_at && <p><b>Retrait {slotText(o.starts_at)}</b>, {o.slot_status === 'confirmed' ? 'créneau validé' : 'à valider'}</p>}
+          {o.starts_at && <p><b>Retrait {slotText(o.starts_at, o.ends_at)}</b>, {o.slot_status === 'confirmed' ? 'créneau validé' : 'à valider'}</p>}
           <p>{o.items.map(itemName).join(', ')}</p>
           <p>{o.delivery === 'relay' ? o.relay_point : o.delivery === 'home' ? `${o.street}, ${o.postcode} ${o.city}` : ''}</p>
           <p>{[o.phone, o.email].filter(Boolean).join(', ')}</p>

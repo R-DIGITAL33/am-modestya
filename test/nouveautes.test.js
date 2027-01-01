@@ -87,3 +87,13 @@ test('les favoris suivent le compte', async () => {
   const me = await (await ask(env, '/api/account', undefined, { cookie })).json();
   assert.deepEqual(me.customer.favorites, ['tote']);
 });
+
+test('un créneau est une plage horaire, avec une fin après le début', async () => {
+  const env = setup();
+  const slot = { starts_at: '2099-01-10T14:00', capacity: 3 };
+  assert.equal((await admin(env, 'slot', slot)).status, 400);
+  assert.equal((await admin(env, 'slot', { ...slot, ends_at: '13:00' })).status, 400);
+  assert.equal((await admin(env, 'slot', { ...slot, ends_at: '18:00' })).status, 200);
+  const [open] = await (await ask(env, '/api/slots')).json();
+  assert.equal(open.ends_at, '18:00');
+});

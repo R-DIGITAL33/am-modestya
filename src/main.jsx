@@ -10,6 +10,7 @@ import { CartPage } from './CartPage.jsx';
 import { Admin } from './Admin.jsx';
 import { CartIcon, HeartIcon, UserIcon } from './Icons.jsx';
 import { useFavorites } from './favorites.js';
+import { Footer } from './Footer.jsx';
 import { Account, loadAccount } from './Account.jsx';
 import { CookieBanner, Welcome, useConsent } from './Popups.jsx';
 import { Home, Catalogue, Favorites, About, Faq, Thanks } from './pages.jsx';
@@ -200,10 +201,7 @@ function App() {
 
       <main>{page}</main>
 
-      <footer>
-        <p>AM Modestya</p>
-        <a href="https://www.instagram.com/am.modestya/" target="_blank" rel="noreferrer">Instagram @am.modestya</a>
-      </footer>
+      <Footer />
 
       {path !== '/admin' && consent === null && <CookieBanner onChoose={setConsent} />}
       {consent !== null && ['/', '/catalogue', '/qui-sommes-nous', '/faq'].includes(path) && <Welcome />}

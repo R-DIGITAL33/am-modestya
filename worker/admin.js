@@ -72,7 +72,7 @@ export async function admin(request, env) {
   if (route === 'GET /api/admin/orders') {
     // Les commandes PayPal en attente sont visibles ; les paiements par carte non terminés ne le sont pas.
     const filter = "o.status != 'cancelled' AND (o.status != 'reserved' OR o.paypal = 1)";
-    const { results: orders } = await env.DB.prepare(`SELECT o.*, s.starts_at FROM orders o LEFT JOIN slots s ON s.id = o.slot_id WHERE ${filter} ORDER BY o.id DESC LIMIT 300`).all();
+    const { results: orders } = await env.DB.prepare(`SELECT o.*, s.starts_at, s.ends_at FROM orders o LEFT JOIN slots s ON s.id = o.slot_id WHERE ${filter} ORDER BY o.id DESC LIMIT 300`).all();
     const { results: items } = await env.DB.prepare(
       `SELECT i.order_id, i.quantity, i.gift_box, v.product, v.name FROM order_items i JOIN variants v ON v.id = i.variant_id
        WHERE i.order_id IN (SELECT o.id FROM orders o WHERE ${filter} ORDER BY o.id DESC LIMIT 300)`
@@ -97,7 +97,7 @@ export async function admin(request, env) {
     return Response.json(results.map((p) => ({ ...p, images: JSON.parse(p.images), waiting: alerts.filter((a) => a.variant_id === p.id).map((a) => a.email) })));
   }
   if (route === 'GET /api/admin/slots') {
-    const { results } = await env.DB.prepare(`SELECT id, starts_at, capacity, ${TAKEN} AS taken FROM slots WHERE open = 1 AND starts_at > ?1 ORDER BY starts_at`)
+    const { results } = await env.DB.prepare(`SELECT id, starts_at, ends_at, capacity, ${TAKEN} AS taken FROM slots WHERE open = 1 AND starts_at > ?1 ORDER BY starts_at`)
       .bind(parisNow()).all();
     return Response.json(results);
   }
@@ -164,10 +164,11 @@ export async function admin(request, env) {
     return Response.json({ ok: true });
   }
   if (route === 'POST /api/admin/slot') {
-    const { starts_at, capacity } = body;
+    const { starts_at, ends_at, capacity } = body;
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(starts_at) || starts_at <= parisNow()) return bad('Choisissez une date à venir.');
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(ends_at) || ends_at <= starts_at.slice(11)) return bad('L’heure de fin doit être après l’heure de début.');
     if (!whole(capacity, 100) || capacity < 1) return bad('Indiquez entre 1 et 100 places.');
-    await env.DB.prepare('INSERT INTO slots (starts_at, capacity) VALUES (?1, ?2)').bind(starts_at, capacity).run();
+    await env.DB.prepare('INSERT INTO slots (starts_at, ends_at, capacity) VALUES (?1, ?2, ?3)').bind(starts_at, ends_at, capacity).run();
     return Response.json({ ok: true });
   }
   if (route === 'POST /api/admin/slot-close') {

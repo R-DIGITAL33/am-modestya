@@ -96,7 +96,7 @@ async function me(request, env) {
   if (!c) return json({ customer: null });
   const mine = "o.customer_id = ?1 AND o.status != 'cancelled' AND (o.status != 'reserved' OR o.paypal = 1)";
   const { results: orders } = await env.DB.prepare(
-    `SELECT o.id, o.number, o.status, o.prepared_at, o.delivery, o.total_cents, o.tracking_number, o.postcode, o.relay_point, o.created_at, o.paypal, s.starts_at
+    `SELECT o.id, o.number, o.status, o.prepared_at, o.delivery, o.total_cents, o.tracking_number, o.postcode, o.relay_point, o.created_at, o.paypal, s.starts_at, s.ends_at
      FROM orders o LEFT JOIN slots s ON s.id = o.slot_id WHERE ${mine} ORDER BY o.id DESC LIMIT 50`
   ).bind(c.id).all();
   const { results: items } = await env.DB.prepare(
