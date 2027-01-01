@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "e-commerce": {
+      "commit": "73632f218e5b3e9d29c87b00c7955964f354833d",
+      "computedHash": "b88e71860826668316d64e413bbbf3bc79fd0ebf97babfaa819dca7dfb36a1ae",
+      "skillPath": "domain-applications/e-commerce/SKILL.md",
+      "source": "miles990/claude-software-skills",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
