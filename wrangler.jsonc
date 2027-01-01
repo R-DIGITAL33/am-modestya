@@ -5,12 +5,12 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "not_found_handling": "single-page-application" },
-  // Tarifs publics Mondial Relay France, TTC, en vigueur depuis le 15 juin 2026
-  // (mondialrelay.fr/envoi-de-colis/tarifs-expeditions). À mettre à jour quand Mondial Relay les change.
+  // Point relais et locker : tarifs pro Mondial Relay de la boutique, tranche 0 à 9 colis par mois,
+  // convertis en TTC (HT x 1,2). Domicile : tarifs publics TTC en attendant la grille pro.
   // "poids max en grammes:prix en centimes". SHIPPING_GRID = point relais, HOME_GRID = domicile.
   // PACKAGING_GRAMS : poids du carton, ajouté au poids des articles.
   "vars": {
-    "SHIPPING_GRID": "500:415,1000:599,3000:799,4000:999,10000:1599,25000:2599",
+    "SHIPPING_GRID": "500:419,1000:479,2000:672,3000:713,4000:874,10000:1420,25000:2096",
     "HOME_GRID": "250:499,500:749,1000:949,2000:1099,5000:1639,10000:2499,15000:3149,25000:4299",
     "PACKAGING_GRAMS": "100"
   },

@@ -28,7 +28,8 @@ Ne jamais ajouter de clé Stripe ou Mondial Relay au dépôt : utiliser `npx wra
 2. Dans Cloudflare (Workers, am-modestya, Settings, Variables and Secrets), ajouter en **Secret** :
    `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET`.
 3. Les tarifs d'envoi sont dans `wrangler.jsonc` (`SHIPPING_GRID` pour le point relais,
-   `HOME_GRID` pour le domicile) : tarifs publics Mondial Relay, sans marge. Les poids sont
+   `HOME_GRID` pour le domicile) : tarifs Mondial Relay, sans marge (point relais : tarifs pro HT x 1,2, à revoir
+   si la boutique passe 10 colis par mois). Les poids sont
    dans la table `variants`, la boîte cadeau dans `src/cart.js`, le carton dans `PACKAGING_GRAMS`.
 4. Faire un achat avec la carte de test `4242 4242 4242 4242`, puis passer aux clés réelles.
 
