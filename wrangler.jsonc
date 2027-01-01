@@ -3,12 +3,17 @@
   "name": "am-modestya",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
   "assets": { "not_found_handling": "single-page-application" },
-  // Frais d'envoi point relais en centimes (ex. "490" = 4,90 €). Vide = envoi fermé.
-  // Grille Mondial Relay "poids max en grammes:prix en centimes", par paliers croissants.
-  // Exemple : "1000:490,2000:590,3000:690". Vide = envoi en relais fermé.
-  // PACKAGING_GRAMS : poids du carton et du calage, ajouté au poids des articles.
-  "vars": { "SHIPPING_GRID": "", "PACKAGING_GRAMS": "120" },
+  // Tarifs publics Mondial Relay France, TTC, en vigueur depuis le 15 juin 2026
+  // (mondialrelay.fr/envoi-de-colis/tarifs-expeditions). À mettre à jour quand Mondial Relay les change.
+  // "poids max en grammes:prix en centimes". SHIPPING_GRID = point relais, HOME_GRID = domicile.
+  // PACKAGING_GRAMS : poids du carton, ajouté au poids des articles.
+  "vars": {
+    "SHIPPING_GRID": "500:415,1000:599,3000:799,4000:999,10000:1599,25000:2599",
+    "HOME_GRID": "250:499,500:749,1000:949,2000:1099,5000:1639,10000:2499,15000:3149,25000:4299",
+    "PACKAGING_GRAMS": "100"
+  },
   "d1_databases": [
     {
       "binding": "DB",

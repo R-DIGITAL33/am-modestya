@@ -1,11 +1,13 @@
 // Paiement par Stripe Checkout (carte et Apple Pay).
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
 import { GIFT_CENTS, GIFT_GRAMS, cartGrams, parseGrid, shippingFor } from '../src/cart.js';
+import { makeLabel, relaySearchOn } from './mondialrelay.js';
 
 const json = (body, status = 200) => Response.json(body, { status });
 const fail = (error, status = 400) => json({ error }, status);
 
 export const shippingGrid = (env) => parseGrid(env.SHIPPING_GRID);
+export const homeGrid = (env) => parseGrid(env.HOME_GRID);
 export const paymentsOn = (env) => Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 
 async function stripe(env, path, params) {
@@ -36,7 +38,14 @@ export async function checkout(request, env) {
   const body = await request.json().catch(() => null);
   const items = readItems(body?.items);
   const delivery = body?.delivery;
-  if (!items || !['relay', 'pickup'].includes(delivery)) return fail('Panier invalide.');
+  if (!items || !['relay', 'home', 'pickup'].includes(delivery)) return fail('Panier invalide.');
+  // Avec la recherche Mondial Relay, la cliente choisit son point relais avant de payer.
+  let relay = null;
+  if (delivery === 'relay' && relaySearchOn(env)) {
+    const { id, name, address } = body.relay ?? {};
+    if (!/^\d{4,8}$/.test(id)) return fail('Choisissez un point relais.');
+    relay = { id, label: `${String(name).slice(0, 60)}, ${String(address).slice(0, 120)}` };
+  }
   const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, weight_grams FROM variants WHERE active = 1').all();
   const lines = [];
   for (const item of items) {
@@ -53,10 +62,10 @@ export async function checkout(request, env) {
   }
 
   // Les frais d'envoi suivent le poids du colis, selon la grille Mondial Relay.
-  const grams = cartGrams(lines, results) + (delivery === 'relay' ? Number(env.PACKAGING_GRAMS ?? 0) : 0);
-  const shipping = delivery === 'relay' ? shippingFor(grams, shippingGrid(env)) : 0;
+  const grams = cartGrams(lines, results) + (delivery === 'pickup' ? 0 : Number(env.PACKAGING_GRAMS ?? 0));
+  const shipping = delivery === 'pickup' ? 0 : shippingFor(grams, delivery === 'home' ? homeGrid(env) : shippingGrid(env));
   if (shipping === null) {
-    return fail('L’envoi en point relais n’est pas disponible pour ce panier. Le retrait à Bordeaux reste possible.', 503);
+    return fail('Cet envoi n’est pas disponible pour ce panier. Le retrait à Bordeaux reste possible.', 503);
   }
 
   const number = `AM-${crypto.randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`;
@@ -68,8 +77,8 @@ export async function checkout(request, env) {
     await env.DB.batch([
       ...lines.map((l) => env.DB.prepare('UPDATE variants SET stock = stock - ?1 WHERE id = ?2').bind(l.qty, l.id)),
       env.DB.prepare(
-        "INSERT INTO orders (number, email, delivery, payment, status, total_cents, shipping_cents, weight_grams, expires_at) VALUES (?1, '', ?2, 'card', 'reserved', ?3, ?4, ?5, ?6)"
-      ).bind(number, delivery, total, shipping, grams, new Date(expires * 1000).toISOString()),
+        "INSERT INTO orders (number, email, delivery, payment, status, total_cents, shipping_cents, weight_grams, expires_at, relay_id, relay_point) VALUES (?1, '', ?2, 'card', 'reserved', ?3, ?4, ?5, ?6, ?7, ?8)"
+      ).bind(number, delivery, total, shipping, grams, new Date(expires * 1000).toISOString(), relay?.id ?? null, relay?.label ?? null),
       ...lines.map((l) =>
         env.DB.prepare(
           'INSERT INTO order_items (order_id, variant_id, quantity, unit_cents, gift_box) SELECT id, ?2, ?3, ?4, ?5 FROM orders WHERE number = ?1'
@@ -98,17 +107,25 @@ export async function checkout(request, env) {
     params[`line_items[${i}][price_data][unit_amount]`] = String(l.unit);
     params[`line_items[${i}][price_data][product_data][name]`] = l.name;
   });
-  if (delivery === 'relay') {
+  if (delivery !== 'pickup') {
+    const kilos = (grams / 1000).toFixed(1).replace('.', ',');
     Object.assign(params, {
       'shipping_options[0][shipping_rate_data][type]': 'fixed_amount',
-      'shipping_options[0][shipping_rate_data][display_name]': `Point relais Mondial Relay (${(grams / 1000).toFixed(1).replace('.', ',')} kg)`,
+      'shipping_options[0][shipping_rate_data][display_name]': `Mondial Relay ${delivery === 'home' ? 'à domicile' : 'en point relais'} (${kilos} kg)`,
       'shipping_options[0][shipping_rate_data][fixed_amount][amount]': String(shipping),
       'shipping_options[0][shipping_rate_data][fixed_amount][currency]': 'eur',
-      'custom_fields[0][key]': 'relais',
-      'custom_fields[0][type]': 'text',
-      'custom_fields[0][label][type]': 'custom',
-      'custom_fields[0][label][custom]': 'Point relais souhaité (nom et ville)',
     });
+    // Le bordereau a besoin du nom et d'une adresse : celle de livraison à domicile, sinon celle de la cliente.
+    if (delivery === 'home') params['shipping_address_collection[allowed_countries][0]'] = 'FR';
+    else params.billing_address_collection = 'required';
+    if (delivery === 'relay' && !relay) {
+      Object.assign(params, {
+        'custom_fields[0][key]': 'relais',
+        'custom_fields[0][type]': 'text',
+        'custom_fields[0][label][type]': 'custom',
+        'custom_fields[0][label][custom]': 'Point relais souhaité (nom et ville)',
+      });
+    }
   }
 
   try {
@@ -162,7 +179,7 @@ export async function validSignature(payload, header, secret, now = Date.now() /
   return false;
 }
 
-export async function webhook(request, env) {
+export async function webhook(request, env, ctx) {
   const payload = await request.text();
   if (!paymentsOn(env) || !(await validSignature(payload, request.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET))) {
     return fail('Signature invalide.');
@@ -171,16 +188,27 @@ export async function webhook(request, env) {
   const session = data.object;
   const number = session.metadata?.order;
   if (number && type === 'checkout.session.completed' && session.payment_status === 'paid') {
+    const customer = session.customer_details ?? {};
+    const shipTo = session.collected_information?.shipping_details ?? session.shipping_details;
+    const address = shipTo?.address ?? customer.address ?? {};
     await env.DB.prepare(
-      "UPDATE orders SET status = 'paid', email = ?2, phone = ?3, relay_point = ?4 WHERE number = ?1 AND status = 'reserved'"
+      "UPDATE orders SET status = 'paid', email = ?2, phone = ?3, relay_point = COALESCE(relay_point, ?4), customer_name = ?5, street = ?6, postcode = ?7, city = ?8 WHERE number = ?1 AND status = 'reserved'"
     )
       .bind(
         number,
-        session.customer_details?.email ?? '',
-        session.customer_details?.phone ?? null,
-        session.custom_fields?.find((f) => f.key === 'relais')?.text?.value ?? null
+        customer.email ?? '',
+        customer.phone ?? null,
+        session.custom_fields?.find((f) => f.key === 'relais')?.text?.value ?? null,
+        shipTo?.name ?? customer.name ?? null,
+        [address.line1, address.line2].filter(Boolean).join(' ') || null,
+        address.postal_code ?? null,
+        address.city ?? null
       )
       .run();
+    // Le bordereau est préparé sans faire attendre Stripe.
+    const label = makeLabel(env, number);
+    if (ctx) ctx.waitUntil(label);
+    else await label;
   }
   if (number && type === 'checkout.session.expired') await release(env, number);
   return json({ received: true });

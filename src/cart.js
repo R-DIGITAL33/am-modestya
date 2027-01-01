@@ -1,7 +1,7 @@
 export const GIFT_CENTS = 400;
-export const GIFT_GRAMS = 300;
+export const GIFT_GRAMS = 400;
 
-// Grille Mondial Relay : "1000:490,2000:590" = jusqu'à 1 kg 4,90 €, jusqu'à 2 kg 5,90 €.
+// Grille Mondial Relay : "1000:599,2000:799" = jusqu'à 1 kg 5,99 €, jusqu'à 2 kg 7,99 €.
 export function parseGrid(text) {
   const grid = String(text ?? '')
     .split(',')

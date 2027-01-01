@@ -111,8 +111,8 @@ export function Faq({ shop }) {
   const { grid, payments } = shop;
   const questions = [
     ['Comment payer ?', payments ? 'Le paiement en ligne se fait par carte bancaire ou Apple Pay, sur la page sécurisée de Stripe. Apple Pay s’affiche sur les appareils Apple qui l’ont activé.' : 'Le paiement en ligne par carte bancaire ou Apple Pay ouvre bientôt.'],
-    ['Combien coûte la livraison ?', `Les colis partent en point relais avec Mondial Relay. Les frais suivent le tarif de Mondial Relay selon le poids du colis, sans marge de notre part${grid ? ` : à partir de ${euros(grid[0][1])}` : ''}. Le montant exact s’affiche dans le panier, avant le paiement.`],
-    ['Comment choisir mon point relais ?', 'Vous indiquez le point relais souhaité au moment du paiement, puis nous vous envoyons le numéro de suivi.'],
+    ['Combien coûte la livraison ?', `Les colis partent avec Mondial Relay, en point relais ou à votre domicile. Les frais suivent le tarif de Mondial Relay selon le poids du colis, sans marge de notre part${grid ? ` : à partir de ${euros(grid[0][1])}` : ''}. Le montant exact s’affiche dans le panier, avant le paiement.`],
+    ['Comment choisir mon point relais ?', 'Vous l’indiquez dans le panier ou au moment du paiement, puis nous vous envoyons le numéro de suivi.'],
     ['Puis-je retirer ma commande à Bordeaux ?', 'Oui, sans frais d’envoi. Nous convenons du créneau avec vous après la commande.'],
     ['La boîte cadeau est-elle disponible pour tous les articles ?', 'Elle est proposée en option sur les tapis, pour 4 €.'],
     ['Quelles sont les dimensions du tote bag ?', '54 cm de largeur, 35 cm de hauteur et des anses de 30 cm.'],

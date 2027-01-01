@@ -8,7 +8,7 @@ import worker from '../worker/index.js';
 // Imite D1 avec SQLite en mémoire, à partir des vraies migrations.
 function d1() {
   const db = new DatabaseSync(':memory:');
-  for (const f of ['0001_init', '0002_telephone', '0003_poids']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  for (const f of ['0001_init', '0002_telephone', '0003_poids', '0004_livraison']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const prepare = (sql, args = []) => ({
     bind: (...a) => prepare(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
@@ -28,7 +28,7 @@ function d1() {
   return { prepare, batch, db };
 }
 
-const setup = () => ({ DB: d1(), STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', SHIPPING_GRID: '1000:490,3000:690', PACKAGING_GRAMS: '100' });
+const setup = () => ({ DB: d1(), STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', SHIPPING_GRID: '1000:490,3000:690', HOME_GRID: '1000:949,3000:1099', PACKAGING_GRAMS: '100' });
 const post = (path, body, headers) => new Request(`https://boutique.test${path}`, { method: 'POST', body, headers });
 const pay = (env, items, delivery = 'relay') => worker.fetch(post('/api/checkout', JSON.stringify({ delivery, items })), env);
 const stock = (env, id) => env.DB.db.prepare('SELECT stock FROM variants WHERE id = ?').get(id).stock;
@@ -112,9 +112,9 @@ test('les frais d’envoi suivent le poids, et un colis trop lourd ne part pas e
   fakeStripe();
   await pay(env, [{ id: 'tote', qty: 1 }]); // 200 + 100 g -> premier palier
   assert.equal(order(env).shipping_cents, 490);
-  assert.equal((await pay(env, [{ id: 'tapis-rose', qty: 3 }])).status, 503); // 3100 g, hors grille
+  assert.equal((await pay(env, [{ id: 'tapis-rose', qty: 4 }])).status, 503); // 3700 g, hors grille
   assert.equal(stock(env, 'tapis-rose'), 45);
-  const r = await pay(env, [{ id: 'tapis-rose', qty: 3 }], 'pickup'); // retrait : pas de frais
+  const r = await pay(env, [{ id: 'tapis-rose', qty: 4 }], 'pickup'); // retrait : pas de frais
   assert.equal(r.status, 200);
 });
 

@@ -1,8 +1,10 @@
-import { checkout, cancel, webhook, paymentsOn, shippingGrid } from './checkout.js';
+import { checkout, cancel, webhook, paymentsOn, shippingGrid, homeGrid } from './checkout.js';
+import { relaySearchOn, searchRelays } from './mondialrelay.js';
+import { admin } from './admin.js';
 
 export default {
-  async fetch(request, env) {
-    const { pathname } = new URL(request.url);
+  async fetch(request, env, ctx) {
+    const { pathname, searchParams } = new URL(request.url);
     const route = `${request.method} ${pathname}`;
 
     if (route === 'GET /api/products') {
@@ -11,10 +13,26 @@ export default {
       ).all();
       return Response.json(results);
     }
-    if (route === 'GET /api/config') return Response.json({ payments: paymentsOn(env), shipping_grid: shippingGrid(env), packaging_grams: Number(env.PACKAGING_GRAMS ?? 0) });
+    if (route === 'GET /api/config') {
+      return Response.json({
+        payments: paymentsOn(env), relay_search: relaySearchOn(env), shipping_grid: shippingGrid(env), home_grid: homeGrid(env),
+        packaging_grams: Number(env.PACKAGING_GRAMS ?? 0),
+      });
+    }
+    if (route === 'GET /api/relays') {
+      const postcode = searchParams.get('cp') ?? '';
+      if (!relaySearchOn(env) || !/^\d{5}$/.test(postcode)) return Response.json({ error: 'Saisissez un code postal à 5 chiffres.' }, { status: 400 });
+      try {
+        return Response.json(await searchRelays(env, postcode, Number(searchParams.get('g')) || 0));
+      } catch (e) {
+        console.error(e);
+        return Response.json({ error: 'La recherche de points relais ne répond pas. Réessayez.' }, { status: 502 });
+      }
+    }
+    if (pathname.startsWith('/api/admin/')) return admin(request, env);
     if (route === 'POST /api/checkout') return checkout(request, env);
     if (route === 'POST /api/cancel') return cancel(request, env);
-    if (route === 'POST /api/stripe/webhook') return webhook(request, env);
+    if (route === 'POST /api/stripe/webhook') return webhook(request, env, ctx);
 
     return Response.json({ error: 'Introuvable' }, { status: 404 });
   },

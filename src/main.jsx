@@ -7,6 +7,7 @@ import '@fontsource/jost/400.css';
 import '@fontsource/jost/500.css';
 import { add, fitToStock } from './cart.js';
 import { CartDrawer } from './CartDrawer.jsx';
+import { Admin } from './Admin.jsx';
 import { Home, Catalogue, About, Faq, Thanks } from './pages.jsx';
 import { Link, usePath } from './router.jsx';
 import './style.css';
@@ -96,6 +97,7 @@ function App() {
     '/qui-sommes-nous': <About />,
     '/faq': <Faq shop={shop} />,
     '/merci': <Thanks number={params.get('commande')} />,
+    '/admin': <Admin />,
   }[path] ?? <Home shop={shop} />;
 
   return (

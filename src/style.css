@@ -255,3 +255,17 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
   .folded { transform: translateZ(calc(var(--d) * .5)); }
   .half.bottom { transform: translateZ(-3px) rotateX(-180deg); }
 }
+
+/* Choix du point relais */
+.relays { display: grid; gap: 8px; max-height: 300px; overflow: auto; padding-left: 28px; }
+.relays form { display: flex; gap: 8px; }
+.relays form input { flex: 1; min-width: 0; width: auto; height: auto; padding: 10px 12px; font: inherit; font-size: 16px; border: 1px solid var(--line); background: #fff; }
+.relays form button { font: inherit; padding: 10px 14px; border: 1px solid var(--prune); background: none; color: var(--prune); cursor: pointer; }
+.relays p { margin: 0; font-size: 14px; }
+
+/* Page des commandes */
+.orders article { border: 1px solid var(--line); background: #fff; padding: 16px; margin-bottom: 16px; }
+.orders article p { margin: 4px 0; overflow-wrap: anywhere; }
+.orders h2 { margin: 0 0 4px; font-size: 24px; }
+.orders .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+.orders input { width: 100%; max-width: 320px; height: auto; padding: 12px; font: inherit; border: 1px solid var(--line); margin-right: 12px; margin-bottom: 12px; }

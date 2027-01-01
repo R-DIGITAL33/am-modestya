@@ -27,11 +27,24 @@ Ne jamais ajouter de clé Stripe ou Mondial Relay au dépôt : utiliser `npx wra
    avec les événements `checkout.session.completed` et `checkout.session.expired`.
 2. Dans Cloudflare (Workers, am-modestya, Settings, Variables and Secrets), ajouter en **Secret** :
    `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET`.
-3. Renseigner `SHIPPING_GRID` dans `wrangler.jsonc` : la grille Mondial Relay, par paliers
-   `poids max en grammes:prix en centimes`, par exemple `"1000:490,2000:590,3000:690"`.
-   Les frais affichés sont ceux de Mondial Relay, sans marge. `PACKAGING_GRAMS` ajoute le
-   poids du carton. Le poids de chaque article se règle dans la table `variants`
-   (`weight_grams`), à peser avant l'ouverture des ventes.
+3. Les tarifs d'envoi sont dans `wrangler.jsonc` (`SHIPPING_GRID` pour le point relais,
+   `HOME_GRID` pour le domicile) : tarifs publics Mondial Relay, sans marge. Les poids sont
+   dans la table `variants`, la boîte cadeau dans `src/cart.js`, le carton dans `PACKAGING_GRAMS`.
 4. Faire un achat avec la carte de test `4242 4242 4242 4242`, puis passer aux clés réelles.
 
 Apple Pay s'affiche automatiquement sur la page de paiement Stripe, sur les appareils Apple compatibles.
+
+## Bordereaux Mondial Relay
+
+À ajouter dans Cloudflare, tous en type **Secret** (une variable en clair serait effacée au déploiement) :
+
+| Nom | Où le trouver |
+| --- | --- |
+| `MR_ENSEIGNE`, `MR_PRIVATE_KEY` | espace Mondial Relay Connect, paramètres de l'API 1 (liste des points relais) |
+| `MR_API_LOGIN`, `MR_API_PASSWORD`, `MR_CUSTOMER_ID` | Connect, « Configuration des API », version 2 (bordereaux) |
+| `SENDER_NAME`, `SENDER_STREET`, `SENDER_POSTCODE`, `SENDER_CITY`, `SENDER_PHONE`, `SENDER_EMAIL` | adresse d'expédition |
+| `ADMIN_PASSWORD` | à choisir, long : il ouvre la page `/admin` |
+
+Dès qu'une commande est payée, le bordereau est créé et facturé sur le compte Mondial Relay ;
+il s'imprime depuis `/admin`. Format A4 par défaut, `MR_LABEL_FORMAT=10x15` pour une imprimante
+à étiquettes. Pour un essai sans facturation, `MR_API_URL=https://connect-api-sandbox.mondialrelay.com/api/shipment`.
