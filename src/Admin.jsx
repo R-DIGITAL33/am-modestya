@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { euros } from './data.js';
+import { StockTab, StatsTab, Alerts, beep } from './AdminTabs.jsx';
 
 const store = (v) => {
   try {
@@ -20,6 +21,8 @@ export function Admin() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [tab, setTab] = useState('orders');
+  const newest = useRef(null);
 
   const call = useCallback(
     async (path, body) => {
@@ -39,6 +42,9 @@ export function Admin() {
     () =>
       call('orders')
         .then((d) => {
+          const last = Math.max(0, ...d.orders.map((o) => o.id));
+          if (newest.current !== null && last > newest.current) beep();
+          newest.current = last;
           setData(d);
           setError('');
           store(password);
@@ -50,7 +56,7 @@ export function Admin() {
   useEffect(() => {
     if (!password) return;
     load();
-    const timer = setInterval(load, 30000);
+    const timer = setInterval(load, 15000);
     return () => clearInterval(timer);
   }, [password, load]);
 
@@ -68,7 +74,7 @@ export function Admin() {
   if (!data) {
     return (
       <section className="page narrow orders">
-        <h1>Commandes</h1>
+        <h1>Espace boutique</h1>
         <form onSubmit={(e) => { e.preventDefault(); setPassword(typed); if (typed === password) load(); }}>
           <input type="password" autoComplete="current-password" aria-label="Mot de passe" placeholder="Mot de passe" value={typed} onChange={(e) => setTyped(e.target.value)} />
           <button className="btn">Entrer</button>
@@ -80,9 +86,19 @@ export function Admin() {
 
   return (
     <section className="page narrow orders">
-      <h1>Commandes</h1>
-      {!data.labels && <p>Les bordereaux automatiques attendent les identifiants Mondial Relay et l’adresse d’expédition dans Cloudflare.</p>}
+      <h1>Espace boutique</h1>
+      <Alerts call={call} />
+      <div className="tabs" role="tablist">
+        {[['orders', 'Commandes'], ['stock', 'Stock'], ['stats', 'Statistiques']].map(([id, name]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>
+        ))}
+      </div>
       {error && <p role="alert">{error}</p>}
+      {tab === 'stock' && <StockTab call={call} />}
+      {tab === 'stats' && <StatsTab call={call} />}
+      {tab === 'orders' && (
+        <>
+      {!data.labels && <p>Les bordereaux automatiques attendent les identifiants Mondial Relay et l’adresse d’expédition dans Cloudflare.</p>}
       {data.orders.length === 0 && <p>Aucune commande payée pour le moment.</p>}
       {data.orders.map((o) => (
         <article key={o.number}>
@@ -106,6 +122,8 @@ export function Admin() {
           </div>
         </article>
       ))}
+        </>
+      )}
     </section>
   );
 }

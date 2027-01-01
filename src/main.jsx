@@ -34,6 +34,17 @@ function useSaved(key) {
   return [value, setValue];
 }
 
+// Compteur anonyme, une fois par visite.
+function track(type) {
+  try {
+    if (location.pathname === '/admin' || sessionStorage.getItem(`am-${type}`)) return;
+    sessionStorage.setItem(`am-${type}`, '1');
+    fetch('/api/event', { method: 'POST', body: type }).catch(() => {});
+  } catch {
+    // stockage indisponible : pas de comptage
+  }
+}
+
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
 
 function App() {
@@ -43,6 +54,7 @@ function App() {
   const [color, setColor] = useState('tapis-rose');
   const [menu, setMenu] = useState(false);
   const [cart, setCart] = useSaved('am-cart');
+  useEffect(() => track('visit'), []);
   const params = new URLSearchParams(location.search);
 
   // Le stock est relu toutes les 30 secondes.
@@ -83,8 +95,13 @@ function App() {
     setColor,
     grid: config.shipping_grid,
     payments: config.payments,
-    add: (p, gift) => setCart((c) => add(c, p, gift)),
+    loaded: products.length > 0,
+    add: (p, gift) => {
+      track('cart');
+      setCart((c) => add(c, p, gift));
+    },
     buy: (p, gift) => {
+      track('cart');
       setCart((c) => add(c, p, gift));
       go('/panier');
     },

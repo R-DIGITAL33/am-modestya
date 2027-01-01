@@ -2,6 +2,8 @@
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
 import { GIFT_CENTS, GIFT_GRAMS, cartGrams, parseGrid, shippingFor } from '../src/cart.js';
 import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
+import { notifySale } from './push.js';
+import { count } from './events.js';
 
 const json = (body, status = 200) => Response.json(body, { status });
 const fail = (error, status = 400) => json({ error }, status);
@@ -153,6 +155,7 @@ export async function checkout(request, env) {
   try {
     const session = await stripe(env, 'checkout/sessions', params);
     await env.DB.prepare('UPDATE orders SET stripe_session = ?1 WHERE number = ?2').bind(session.id, number).run();
+    await count(env, 'checkout');
     return json({ url: session.url });
   } catch (e) {
     console.error(e);
@@ -211,13 +214,13 @@ export async function webhook(request, env, ctx) {
   const number = session.metadata?.order;
   if (number && type === 'checkout.session.completed' && session.payment_status === 'paid') {
     // Les coordonnées viennent du panier ; seul le point relais tapé à la main arrive par Stripe.
-    await env.DB.prepare("UPDATE orders SET status = 'paid', relay_point = COALESCE(relay_point, ?2) WHERE number = ?1 AND status = 'reserved'")
+    const sale = await env.DB.prepare("UPDATE orders SET status = 'paid', relay_point = COALESCE(relay_point, ?2) WHERE number = ?1 AND status = 'reserved' RETURNING id")
       .bind(number, session.custom_fields?.find((f) => f.key === 'relais')?.text?.value ?? null)
-      .run();
-    // Le bordereau est préparé sans faire attendre Stripe.
-    const label = makeLabel(env, number);
-    if (ctx) ctx.waitUntil(label);
-    else await label;
+      .first();
+    // Notification et bordereau partent sans faire attendre Stripe.
+    const after = Promise.all([makeLabel(env, number), sale ? notifySale(env).catch((e) => console.error(e)) : null]);
+    if (ctx) ctx.waitUntil(after);
+    else await after;
   }
   if (number && type === 'checkout.session.expired') await release(env, number);
   return json({ received: true });

@@ -11,8 +11,10 @@ import { Link } from './router.jsx';
 export function Home({ shop }) {
   const { find, cart, add, buy, color, setColor } = shop;
   const [gift, setGift] = useState(false);
-  const look = RUGS.find((r) => r.id === color);
-  const rug = find(color);
+  // Un article masqué dans l'appli admin disparaît du site.
+  const rugs = shop.loaded ? RUGS.filter((r) => find(r.id)) : RUGS;
+  const look = rugs.find((r) => r.id === color) ?? rugs[0] ?? RUGS[0];
+  const rug = find(look.id);
   // Sur téléphone, le bouton est sous le tapis : on remonte pour voir la boîte se préparer.
   const toggleGift = (on) => {
     setGift(on);
@@ -23,19 +25,19 @@ export function Home({ shop }) {
     <>
       <section className="hero" style={{ backgroundColor: look.stage }}>
         <div className="show">
-          {gift ? <GiftBox3D key={color} rug={look} /> : <Rug3D rug={look} />}
+          {gift ? <GiftBox3D key={look.id} rug={look} /> : <Rug3D rug={look} />}
           <p className="tip">{gift ? 'Votre tapis, prêt à offrir' : 'Glissez pour le faire tourner à 360°'}</p>
         </div>
         <div className="panel">
           <h1>Tapis de prière brodé</h1>
           <p>Fleurs brodées, couche épaisse et douce, finitions à franges.</p>
-          <Swatches rugs={RUGS} value={color} onChange={setColor} />
+          <Swatches rugs={rugs} value={look.id} onChange={setColor} />
           <BuyActions product={rug} cart={cart} onAdd={() => add(rug, gift)} onBuy={() => buy(rug, gift)} />
           <GiftToggle on={gift} onChange={toggleGift} rug={look} />
         </div>
       </section>
 
-      <section className="split">
+      {(tote || !shop.loaded) && <section className="split">
         <ToteView />
         <div>
           <h2>Le tote bag Pray about it</h2>
@@ -46,7 +48,7 @@ export function Home({ shop }) {
             <AddButton product={tote} cart={cart} onAdd={() => add(tote)} />
           </div>
         </div>
-      </section>
+      </section>}
 
       <section className="services">
         <div><h3>Point relais</h3><p>Envoi avec Mondial Relay.</p></div>
@@ -78,8 +80,8 @@ export function Catalogue({ shop }) {
       <h1>Catalogue</h1>
       <img className="banner" src="/img/collection.webp" alt="Les tapis de prière côte à côte dans leurs différentes couleurs" />
       <div className="grid">
-        {RUGS.map((r) => <Card key={r.id} id={r.id} shop={shop} title={`Tapis ${r.name.toLowerCase()}`} rug={r} />)}
-        <Card id="tote" shop={shop} title="Tote bag Pray about it" />
+        {RUGS.filter((r) => !shop.loaded || shop.find(r.id)).map((r) => <Card key={r.id} id={r.id} shop={shop} title={`Tapis ${r.name.toLowerCase()}`} rug={r} />)}
+        {(!shop.loaded || shop.find('tote')) && <Card id="tote" shop={shop} title="Tote bag Pray about it" />}
       </div>
     </section>
   );

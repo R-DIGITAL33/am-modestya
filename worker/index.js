@@ -1,6 +1,7 @@
 import { checkout, cancel, webhook, paymentsOn, shippingGrid, homeGrid } from './checkout.js';
 import { relaySearchOn, searchRelays } from './mondialrelay.js';
 import { admin } from './admin.js';
+import { count } from './events.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -30,6 +31,11 @@ export default {
       }
     }
     if (pathname.startsWith('/api/admin/')) return admin(request, env);
+    if (route === 'POST /api/event') {
+      const type = await request.text();
+      if (type === 'visit' || type === 'cart') await count(env, type);
+      return new Response(null, { status: 204 });
+    }
     if (route === 'POST /api/checkout') return checkout(request, env);
     if (route === 'POST /api/cancel') return cancel(request, env);
     if (route === 'POST /api/stripe/webhook') return webhook(request, env, ctx);

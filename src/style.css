@@ -307,3 +307,23 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
   .paybar span { display: block; font: 500 26px var(--display); white-space: nowrap; }
   .paybar .btn { flex: 1; padding: 0 16px; line-height: 1.2; }
 }
+
+/* Appli admin */
+.alerts { text-align: center; margin-bottom: 20px; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 24px; }
+.tabs button { flex: 1; min-height: 48px; background: none; border: 0; border-bottom: 2px solid transparent; }
+.tabs [aria-selected="true"] { border-bottom-color: var(--prune); font-weight: 500; }
+.orders .fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 10px 0; }
+.orders .fields label { display: grid; gap: 4px; padding: 0; border: 0; font-size: 13px; }
+.orders .fields input { max-width: none; margin: 0; font-size: 16px; }
+.orders .check { border: 0; padding: 0; min-height: 44px; }
+.orders .check input { width: 20px; max-width: none; height: 20px; margin: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 8px; }
+.tiles div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.tiles dt { font-size: 13px; }
+.tiles dd { margin: 0; font: 500 32px var(--display); }
+.bars { list-style: none; padding: 0; margin: 0 0 32px; display: grid; gap: 14px; }
+.bars li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.bars b { font-weight: 500; }
+.bars b small { display: inline; font-weight: 300; }
+.bars i { grid-column: 1 / -1; display: block; height: 10px; background: var(--berry); border-radius: 0 4px 4px 0; }

@@ -48,3 +48,10 @@ Apple Pay s'affiche automatiquement sur la page de paiement Stripe, sur les appa
 Dès qu'une commande est payée, le bordereau est créé et facturé sur le compte Mondial Relay ;
 il s'imprime depuis `/admin`. Format A4 par défaut, `MR_LABEL_FORMAT=10x15` pour une imprimante
 à étiquettes. Pour un essai sans facturation, `MR_API_URL=https://connect-api-sandbox.mondialrelay.com/api/shipment`.
+
+## Appli admin (`/admin`)
+
+Commandes, stock, prix, visibilité des articles, statistiques et tunnel d'achat (compteurs
+anonymes, sans cookie). « Activer le son et les notifications » enregistre l'appareil : la
+notification part quand Stripe confirme un paiement. Sur iPhone (iOS 16.4 ou plus), ajouter
+d'abord la page à l'écran d'accueil et l'ouvrir depuis l'icône.

@@ -1,6 +1,28 @@
-// Page des commandes, protégée par le secret ADMIN_PASSWORD.
+// Appli admin, protégée par le secret ADMIN_PASSWORD.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { labelsOn, makeLabel } from './mondialrelay.js';
+import { isPushEndpoint, notifySale, publicKey } from './push.js';
+
+const SOLD = "('paid', 'shipped', 'completed', 'to_collect')";
+const bad = (error, status = 400) => Response.json({ error }, { status });
+const whole = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+
+async function stats(env) {
+  const since = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
+  const sales = (where, ...args) =>
+    env.DB.prepare(
+      `SELECT COUNT(*) AS orders, COALESCE(SUM(total_cents - shipping_cents), 0) AS cents, COUNT(DISTINCT lower(email)) AS clients
+       FROM orders WHERE status IN ${SOLD} ${where}`
+    ).bind(...args).first();
+  const { results: events } = await env.DB.prepare('SELECT type, SUM(count) AS n FROM events WHERE day >= ?1 GROUP BY type').bind(since).all();
+  const { results: best } = await env.DB.prepare(
+    `SELECT v.product, v.name, SUM(i.quantity) AS n FROM order_items i JOIN orders o ON o.id = i.order_id JOIN variants v ON v.id = i.variant_id
+     WHERE o.status IN ${SOLD} GROUP BY v.id ORDER BY n DESC`
+  ).all();
+  const month = await sales('AND created_at >= ?1', since);
+  const n = (type) => events.find((e) => e.type === type)?.n ?? 0;
+  return { total: await sales(''), month, funnel: { visit: n('visit'), cart: n('cart'), checkout: n('checkout'), paid: month.orders }, best };
+}
 
 const digest = (v) => createHash('sha256').update(v).digest();
 
@@ -20,11 +42,37 @@ export async function admin(request, env) {
     return Response.json({ labels: labelsOn(env), orders: orders.map((o) => ({ ...o, items: items.filter((i) => i.order_id === o.id) })) });
   }
 
-  const { number } = (await request.json().catch(() => null)) ?? {};
-  if (typeof number !== 'string') return Response.json({ error: 'Demande invalide.' }, { status: 400 });
+  if (route === 'GET /api/admin/stats') return Response.json(await stats(env));
+  if (route === 'GET /api/admin/products') {
+    const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, stock, weight_grams, active FROM variants ORDER BY rowid').all();
+    return Response.json(results);
+  }
+  if (route === 'GET /api/admin/push-key') return Response.json({ key: await publicKey(env) });
+
+  const body = (await request.json().catch(() => null)) ?? {};
+  if (route === 'POST /api/admin/product') {
+    const { id, stock, was, price_cents, weight_grams, active } = body;
+    if (typeof id !== 'string' || !whole(stock, 10000) || !whole(was, 10000) || !whole(price_cents, 1000000) || price_cents < 50 || !whole(weight_grams, 30000)) {
+      return bad('Vérifiez les nombres saisis.');
+    }
+    // Le stock n'est écrit que s'il n'a pas bougé depuis l'affichage (une vente a pu passer).
+    const row = await env.DB.prepare('UPDATE variants SET stock = ?2, price_cents = ?3, weight_grams = ?4, active = ?5 WHERE id = ?1 AND stock = ?6 RETURNING id')
+      .bind(id, stock, price_cents, weight_grams, active ? 1 : 0, was)
+      .first();
+    return row ? Response.json({ ok: true }) : bad('Le stock a changé entre-temps. Vérifiez-le puis enregistrez à nouveau.', 409);
+  }
+  if (route === 'POST /api/admin/subscribe') {
+    if (typeof body.endpoint !== 'string' || !isPushEndpoint(body.endpoint)) return bad('Appareil non reconnu.');
+    await env.DB.prepare('INSERT OR IGNORE INTO push_subscriptions (endpoint) VALUES (?1)').bind(body.endpoint).run();
+    return Response.json({ ok: true });
+  }
+  if (route === 'POST /api/admin/test-push') return Response.json({ sent: await notifySale(env) });
+
+  const { number } = body;
+  if (typeof number !== 'string') return bad('Demande invalide.');
   if (route === 'POST /api/admin/label') await makeLabel(env, number);
   else if (route === 'POST /api/admin/shipped') {
     await env.DB.prepare("UPDATE orders SET status = 'shipped' WHERE number = ?1 AND status = 'paid'").bind(number).run();
-  } else return Response.json({ error: 'Introuvable' }, { status: 404 });
+  } else return bad('Introuvable', 404);
   return Response.json({ ok: true });
 }
