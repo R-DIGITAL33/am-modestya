@@ -111,7 +111,7 @@ export function About() {
 export function Faq({ shop }) {
   const { grid, payments } = shop;
   const questions = [
-    ['Comment payer ?', payments ? 'Le paiement en ligne se fait par carte bancaire, Apple Pay, Google Pay ou PayPal, sur la page sécurisée de Stripe. Apple Pay s’affiche sur les appareils Apple qui l’ont activé.' : 'Le paiement en ligne par carte bancaire ou Apple Pay ouvre bientôt.'],
+    ['Comment payer ?', payments ? 'Le paiement en ligne se fait par carte bancaire, Apple Pay ou Google Pay sur la page sécurisée de Stripe, ou par PayPal. Apple Pay s’affiche sur les appareils Apple qui l’ont activé.' : 'Le paiement en ligne par carte bancaire ou Apple Pay ouvre bientôt.'],
     ['Combien coûte la livraison ?', `Les colis partent avec Mondial Relay, en point relais ou à votre domicile. Les frais suivent le tarif de Mondial Relay selon le poids du colis, sans marge de notre part${grid ? ` : à partir de ${euros(grid[0][1])}` : ''}. Le montant exact s’affiche dans le panier, avant le paiement.`],
     ['Comment choisir mon point relais ?', 'Saisissez votre code postal dans le panier : les points relais les plus proches vous sont proposés.'],
     ['Puis-je retirer ma commande à Bordeaux ?', 'Oui, sans frais d’envoi. Choisissez un créneau dans le panier, puis payez par carte en ligne ou en espèces au retrait. Nous vous confirmons le lieu.'],
@@ -127,11 +127,19 @@ export function Faq({ shop }) {
   );
 }
 
-export function Thanks({ number, cash }) {
+export function Thanks({ number, cash, paypal, handle = 'AssiaCharchari' }) {
+  const amount = /^\d+\.\d{2}$/.test(paypal ?? '') ? paypal : null;
   return (
     <section className="page narrow center">
       <h1>Merci pour votre commande</h1>
       {number && <p>Votre numéro de commande est <b>{number}</b>. Notez-le.</p>}
+      {amount && (
+        <>
+          <p>Il reste à payer <b>{amount.replace('.', ',')} €</b> sur PayPal. Choisissez « Pour des biens ou des services » et écrivez <b>{number}</b> dans le message.</p>
+          <p><a className="btn" href={`https://paypal.me/${handle}/${amount}EUR`} target="_blank" rel="noreferrer">Payer sur PayPal</a></p>
+          <p>Vos articles sont réservés. Nous préparons la commande dès que le paiement est arrivé.</p>
+        </>
+      )}
       {cash && <p>Vos articles sont réservés. Vous les réglez en espèces au retrait ; nous vous confirmons le créneau et le lieu.</p>}
       <p><Link className="btn" to="/">Retour à l’accueil</Link></p>
     </section>

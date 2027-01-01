@@ -128,3 +128,17 @@ test('sans clé Stripe ou sans tarif d’envoi, rien n’est réservé', async (
   assert.equal((await pay({ ...env, SHIPPING_GRID: '' }, [{ id: 'tote', qty: 1 }])).status, 503);
   assert.equal(stock(env, 'tote'), 30);
 });
+
+test('PayPal : réservé sans Stripe, payé seulement quand la boutique le confirme', async () => {
+  const env = { ...setup(), PAYPAL_ME: 'Boutique', ADMIN_PASSWORD: 'secret' };
+  fakeStripe();
+  const before = stock(env, 'tapis-bleu');
+  const r = await worker.fetch(post('/api/checkout', JSON.stringify({ delivery: 'home', items: [{ id: 'tapis-bleu', qty: 1 }], customer, payment: 'paypal' })), env);
+  assert.match((await r.json()).url, /merci\?commande=AM-\w+&paypal=\d+\.\d\d$/);
+  assert.equal(calls, 0);
+  assert.equal(stock(env, 'tapis-bleu'), before - 1);
+  assert.equal(order(env).status, 'to_collect');
+  const confirm = () => worker.fetch(post('/api/admin/paypal-paid', JSON.stringify({ number: order(env).number }), { authorization: 'Bearer secret' }), env);
+  await confirm();
+  assert.equal(order(env).status, 'paid');
+});

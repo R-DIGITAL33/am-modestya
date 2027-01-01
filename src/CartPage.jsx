@@ -173,11 +173,11 @@ export function CartPage({ cart, setCart, find, products, config }) {
     </label>
   );
 
-  const order = async (express) => {
+  const order = async (express, method) => {
     setSending(true);
     setError('');
     try {
-      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, payment: cash ? 'cash' : 'card' }) });
+      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, payment: method ?? (cash ? 'cash' : 'card') }) });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
       // Si la cliente revient sans payer, ce numéro sert à libérer les articles réservés.
@@ -191,6 +191,10 @@ export function CartPage({ cart, setCart, find, products, config }) {
       setError(e.message || 'Le paiement n’a pas pu démarrer. Réessayez.');
       setSending(false);
     }
+  };
+  // PayPal n'envoie pas l'adresse au site : le formulaire doit être rempli d'abord.
+  const payPal = (e) => {
+    if (e.currentTarget.form.reportValidity()) order(false, 'paypal');
   };
   const pay = (e) => {
     e.preventDefault();
@@ -274,10 +278,13 @@ export function CartPage({ cart, setCart, find, products, config }) {
             <RelayPicker suggested={customer.postcode ?? ''} grams={grams} chosen={relay} onChoose={setRelay} />
           )}
 
-          {config.payments && !cash && (
+          {(config.payments || config.paypal) && !cash && (
             <div className="express">
-              <WalletButton disabled={shipping === null || needRelay || needSlot || sending} onClick={() => order(true)} />
-              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : `Avec ${applePay ? 'Apple' : 'Google'} Pay, vos coordonnées se remplissent toutes seules.`}</small>
+              <div className="buttons">
+                {config.payments && <WalletButton disabled={shipping === null || needRelay || needSlot || sending} onClick={() => order(true)} />}
+                {config.paypal && <button type="button" className="paypal" disabled={shipping === null || needRelay || needSlot || sending} onClick={payPal}>PayPal</button>}
+              </div>
+              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : [config.payments && `Avec ${applePay ? 'Apple' : 'Google'} Pay, vos coordonnées se remplissent toutes seules.`, config.paypal && 'Avec PayPal, remplissez-les ci-dessous.'].filter(Boolean).join(' ')}</small>
               <p>ou remplissez vos coordonnées</p>
             </div>
           )}
@@ -314,7 +321,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
             </button>
           </div>
           {error && <p role="alert">{error}</p>}
-          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Paiement sécurisé par Stripe : carte, Apple Pay, Google Pay ou PayPal.'}</p>
+          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Carte, Apple Pay et Google Pay sont sécurisés par Stripe.'}</p>
           <Link className="link" to="/catalogue">Continuer mes achats</Link>
         </div>
       </form>

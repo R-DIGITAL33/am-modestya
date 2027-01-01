@@ -148,7 +148,7 @@ function App() {
     '/qui-sommes-nous': <About />,
     '/faq': <Faq shop={shop} />,
     '/panier': <CartPage cart={cart} setCart={setCart} find={find} products={products} config={config} />,
-    '/merci': <Thanks number={params.get('commande')} cash={params.has('especes')} />,
+    '/merci': <Thanks number={params.get('commande')} cash={params.has('especes')} paypal={params.get('paypal')} />,
     '/admin': <Admin />,
   }[path] ?? <Home shop={shop} />;
 

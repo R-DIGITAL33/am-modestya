@@ -54,7 +54,7 @@ export async function encrypt(payload, p256dh, auth) {
 
 // « 1 tapis vendu · 34,99 € », puis le détail de ce que la cliente a pris.
 export async function saleMessage(env, orderId) {
-  const order = await env.DB.prepare('SELECT total_cents, customer_name, payment FROM orders WHERE id = ?1').bind(orderId).first();
+  const order = await env.DB.prepare('SELECT total_cents, customer_name, payment, stripe_session FROM orders WHERE id = ?1').bind(orderId).first();
   const { results: items } = await env.DB.prepare(
     'SELECT i.quantity, i.gift_box, v.product, v.name FROM order_items i JOIN variants v ON v.id = i.variant_id WHERE i.order_id = ?1'
   ).bind(orderId).all();
@@ -63,8 +63,9 @@ export async function saleMessage(env, orderId) {
   const totes = n('tote');
   const sold = [rugs && `${rugs} tapis`, totes && `${totes} tote bag${totes > 1 ? 's' : ''}`].filter(Boolean).join(' et ');
   const detail = items.map((i) => `${i.quantity} × ${i.product === 'tapis' ? `Tapis ${i.name.toLowerCase()}` : `Tote bag ${i.name}`}${i.gift_box ? ' + boîte cadeau' : ''}`).join(', ');
+  const paypal = order.stripe_session?.startsWith('paypal:');
   return {
-    title: `${sold} vendu${rugs + totes > 1 ? 's' : ''} · ${(order.total_cents / 100).toFixed(2).replace('.', ',')} €`,
+    title: `${paypal ? 'PayPal à vérifier : ' : ''}${sold} vendu${rugs + totes > 1 ? 's' : ''} · ${(order.total_cents / 100).toFixed(2).replace('.', ',')} €`,
     body: [detail, order.customer_name, order.payment === 'cash' && 'à encaisser au retrait'].filter(Boolean).join(' — '),
   };
 }

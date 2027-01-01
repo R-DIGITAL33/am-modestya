@@ -18,7 +18,7 @@ export default {
     if (route === 'GET /api/config') {
       return Response.json({
         payments: paymentsOn(env), relay_search: relaySearchOn(env), shipping_grid: shippingGrid(env), home_grid: homeGrid(env),
-        packaging_grams: Number(env.PACKAGING_GRAMS ?? 0),
+        packaging_grams: Number(env.PACKAGING_GRAMS ?? 0), paypal: Boolean(env.PAYPAL_ME),
       });
     }
     if (route === 'GET /api/relays') {

@@ -101,7 +101,11 @@ export async function admin(request, env) {
   } else if (route === 'POST /api/admin/confirm') {
     await env.DB.prepare("UPDATE orders SET slot_status = 'confirmed' WHERE number = ?1 AND slot_id IS NOT NULL").bind(number).run();
   } else if (route === 'POST /api/admin/collected') {
-    await env.DB.prepare("UPDATE orders SET status = 'completed' WHERE number = ?1 AND delivery = 'pickup' AND status IN ('paid', 'to_collect')").bind(number).run();
+    await env.DB.prepare("UPDATE orders SET status = 'completed' WHERE number = ?1 AND delivery = 'pickup' AND (status = 'paid' OR (status = 'to_collect' AND IFNULL(stripe_session, '') NOT LIKE 'paypal:%'))").bind(number).run();
+  } else if (route === 'POST /api/admin/paypal-paid') {
+    // La boutique a vu l'argent arriver sur PayPal : la commande suit le même chemin qu'un paiement par carte.
+    await env.DB.prepare("UPDATE orders SET status = 'paid' WHERE number = ?1 AND status = 'to_collect' AND stripe_session LIKE 'paypal:%'").bind(number).run();
+    await makeLabel(env, number);
   } else if (route === 'POST /api/admin/cancel') {
     await release(env, number, 'to_collect'); // jamais une commande déjà payée par carte
   } else return bad('Introuvable', 404);
