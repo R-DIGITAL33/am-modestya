@@ -27,6 +27,7 @@ export async function checkSearch(env) {
     try {
       await search(enseigne, key, '33000', 1000);
       results.push({ name, ok: true, detail: 'La recherche fonctionne.' });
+      if (own && index === 0) break;
     } catch (e) {
       const code = /^Mondial Relay (\d+)$/.exec(e.message)?.[1];
       results.push({ name, ok: false, detail: code ? `Code ${code} : ${CODES[code] ?? 'erreur Mondial Relay'}.` : 'Mondial Relay ne répond pas.' });
