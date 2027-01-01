@@ -6,10 +6,10 @@ import '@fontsource/jost/300.css';
 import '@fontsource/jost/400.css';
 import '@fontsource/jost/500.css';
 import { add, fitToStock } from './cart.js';
-import { CartDrawer } from './CartDrawer.jsx';
+import { CartPage } from './CartPage.jsx';
 import { Admin } from './Admin.jsx';
 import { Home, Catalogue, About, Faq, Thanks } from './pages.jsx';
-import { Link, usePath } from './router.jsx';
+import { Link, go, usePath } from './router.jsx';
 import './style.css';
 
 const PAGES = [['/', 'Accueil'], ['/catalogue', 'Catalogue'], ['/qui-sommes-nous', 'Qui sommes-nous'], ['/faq', 'FAQ']];
@@ -41,7 +41,6 @@ function App() {
   const [products, setProducts] = useState([]);
   const [config, setConfig] = useState({ payments: false, shipping_grid: null, packaging_grams: 0 });
   const [color, setColor] = useState('tapis-rose');
-  const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [cart, setCart] = useSaved('am-cart');
   const params = new URLSearchParams(location.search);
@@ -67,13 +66,12 @@ function App() {
     if (cancelled) {
       fetch('/api/cancel', { method: 'POST', body: JSON.stringify({ number: cancelled }) }).catch(() => {});
       history.replaceState(null, '', location.pathname);
-      setOpen(true);
     }
   }, []);
 
   useEffect(() => {
     if (path === '/merci') setCart([]);
-    document.title = `${PAGES.find(([p]) => p === path)?.[1] ?? 'Commande'} - AM Modestya`;
+    document.title = `${PAGES.find(([p]) => p === path)?.[1] ?? (path === '/panier' ? 'Panier' : 'Commande')} - AM Modestya`;
   }, [path, setCart]);
 
   const find = (id) => products.find((p) => p.id === id);
@@ -88,7 +86,7 @@ function App() {
     add: (p, gift) => setCart((c) => add(c, p, gift)),
     buy: (p, gift) => {
       setCart((c) => add(c, p, gift));
-      setOpen(true);
+      go('/panier');
     },
   };
 
@@ -96,6 +94,7 @@ function App() {
     '/catalogue': <Catalogue shop={shop} />,
     '/qui-sommes-nous': <About />,
     '/faq': <Faq shop={shop} />,
+    '/panier': <CartPage cart={cart} setCart={setCart} find={find} products={products} config={config} />,
     '/merci': <Thanks number={params.get('commande')} />,
     '/admin': <Admin />,
   }[path] ?? <Home shop={shop} />;
@@ -109,9 +108,9 @@ function App() {
             <Link key={to} to={to} aria-current={to === path ? 'page' : undefined} onClick={() => setMenu(false)}>{name}</Link>
           ))}
         </nav>
-        <button className="cartbtn" onClick={() => setOpen(true)} aria-label={`Panier, ${count} article${count > 1 ? 's' : ''}`}>
+        <Link className="cartbtn" to="/panier" onClick={() => setMenu(false)} aria-current={path === '/panier' ? 'page' : undefined} aria-label={`Panier, ${count} article${count > 1 ? 's' : ''}`}>
           Panier <i key={count}>{count}</i>
-        </button>
+        </Link>
         <button className="burger" aria-expanded={menu} aria-controls="menu" aria-label="Menu" onClick={() => setMenu(!menu)}><span /></button>
       </header>
 
@@ -122,7 +121,6 @@ function App() {
         <a href="https://www.instagram.com/am.modestya/" target="_blank" rel="noreferrer">Instagram @am.modestya</a>
       </footer>
 
-      {open && <CartDrawer cart={cart} setCart={setCart} find={find} products={products} config={config} onClose={() => setOpen(false)} />}
     </>
   );
 }

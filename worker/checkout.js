@@ -121,7 +121,7 @@ export async function checkout(request, env) {
     locale: 'fr',
     'payment_method_types[0]': 'card', // Apple Pay en fait partie
     success_url: `${origin}/merci?commande=${number}`,
-    cancel_url: `${origin}/catalogue?annule=${number}`,
+    cancel_url: `${origin}/panier?annule=${number}`,
     expires_at: String(expires),
     'metadata[order]': number,
     customer_email: customer.email,
