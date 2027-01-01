@@ -63,12 +63,3 @@ Les créneaux se créent dans `/admin`, onglet « Créneaux ». Tant qu'il n'y e
 reste possible (créneau convenu ensuite) mais le paiement en espèces n'est pas proposé. En
 espèces : 5 articles par commande et 2 réservations en attente par personne au plus. « Annuler »
 remet le stock ; une commande payée par carte se rembourse depuis Stripe.
-
-## PayPal
-
-Avec un compte PayPal **professionnel**, sur developer.paypal.com → Apps & Credentials, créez une application et ajoutez dans Cloudflare (type Secret) :
-
-- `PAYPAL_CLIENT_ID` et `PAYPAL_CLIENT_SECRET` (ceux de « Sandbox » pour les essais, de « Live » pour vendre) ;
-- `PAYPAL_MODE` = `live` uniquement avec les identifiants « Live ».
-
-La commande n'est validée qu'après l'encaissement. Sans ces secrets, le bouton PayPal n'apparaît pas.

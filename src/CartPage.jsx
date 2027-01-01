@@ -115,7 +115,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
   const [customer, setCustomer] = remember('am-customer', saved() ?? {});
   const [keep, setKeep] = useState(() => !!saved());
   const [relay, setRelay] = remember('am-relay', null);
-  const [error, setError] = useState(() => (new URLSearchParams(location.search).get('paypal') === 'echec' ? 'Le paiement PayPal n’a pas abouti. Réessayez ou payez par carte.' : ''));
+  const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [slots, setSlots] = useState([]);
   const [slot, setSlot] = useState(null);
@@ -173,11 +173,11 @@ export function CartPage({ cart, setCart, find, products, config }) {
     </label>
   );
 
-  const order = async (express, method) => {
+  const order = async (express) => {
     setSending(true);
     setError('');
     try {
-      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, payment: method ?? (cash ? 'cash' : 'card') }) });
+      const r = await fetch('/api/checkout', { method: 'POST', body: JSON.stringify({ delivery, items: cart, express, customer: express ? undefined : customer, relay: delivery === 'relay' ? relay : undefined, slot: delivery === 'pickup' ? slot : undefined, payment: cash ? 'cash' : 'card' }) });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
       // Si la cliente revient sans payer, ce numéro sert à libérer les articles réservés.
@@ -191,10 +191,6 @@ export function CartPage({ cart, setCart, find, products, config }) {
       setError(e.message || 'Le paiement n’a pas pu démarrer. Réessayez.');
       setSending(false);
     }
-  };
-  // L'adresse de livraison vient du formulaire : il doit être rempli avant de partir chez PayPal.
-  const payPal = (e) => {
-    if (e.currentTarget.form.reportValidity()) order(false, 'paypal');
   };
   const pay = (e) => {
     e.preventDefault();
@@ -267,7 +263,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
               {slots.length > 0 && (
                 <fieldset className="slots">
                   <legend>Paiement</legend>
-                  <label><input type="radio" name="payment" checked={!cash} onChange={() => setPayment('card')} /><span>Maintenant, en ligne</span></label>
+                  <label><input type="radio" name="payment" checked={!cash} onChange={() => setPayment('card')} /><span>Maintenant, par carte, Apple Pay ou PayPal</span></label>
                   <label><input type="radio" name="payment" checked={cash} onChange={() => setPayment('cash')} /><span>En espèces, au retrait</span></label>
                 </fieldset>
               )}
@@ -278,13 +274,10 @@ export function CartPage({ cart, setCart, find, products, config }) {
             <RelayPicker suggested={customer.postcode ?? ''} grams={grams} chosen={relay} onChoose={setRelay} />
           )}
 
-          {(config.payments || config.paypal) && !cash && (
+          {config.payments && !cash && (
             <div className="express">
-              <div className="buttons">
-                {config.payments && <WalletButton disabled={shipping === null || needRelay || needSlot || sending} onClick={() => order(true)} />}
-                {config.paypal && <button type="button" className="paypal" disabled={shipping === null || needRelay || needSlot || sending} onClick={payPal}>PayPal</button>}
-              </div>
-              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : [config.payments && `Avec ${applePay ? 'Apple' : 'Google'} Pay, vos coordonnées se remplissent toutes seules.`, config.paypal && 'Avec PayPal, remplissez-les ci-dessous.'].filter(Boolean).join(' ')}</small>
+              <WalletButton disabled={shipping === null || needRelay || needSlot || sending} onClick={() => order(true)} />
+              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : `Avec ${applePay ? 'Apple' : 'Google'} Pay, vos coordonnées se remplissent toutes seules.`}</small>
               <p>ou remplissez vos coordonnées</p>
             </div>
           )}
@@ -321,7 +314,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
             </button>
           </div>
           {error && <p role="alert">{error}</p>}
-          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Carte, Apple Pay et Google Pay sont sécurisés par Stripe.'}</p>
+          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Paiement sécurisé par Stripe : carte, Apple Pay, Google Pay ou PayPal.'}</p>
           <Link className="link" to="/catalogue">Continuer mes achats</Link>
         </div>
       </form>

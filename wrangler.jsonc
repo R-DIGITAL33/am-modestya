@@ -4,8 +4,7 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  // /api/* passe toujours par le Worker, y compris le retour de PayPal (une navigation, pas un appel du site).
-  "assets": { "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "assets": { "not_found_handling": "single-page-application" },
   // Point relais et locker : tarifs pro Mondial Relay de la boutique, tranche 0 à 9 colis par mois,
   // convertis en TTC (HT x 1,2). Domicile : tarifs publics TTC en attendant la grille pro.
   // "poids max en grammes:prix en centimes". SHIPPING_GRID = point relais, HOME_GRID = domicile.

@@ -16,7 +16,6 @@ const store = (v) => {
 
 const itemName = (i) => `${i.quantity} × ${i.product === 'tapis' ? 'Tapis' : 'Tote bag'} ${i.name}${i.gift_box ? ' (boîte cadeau)' : ''}`;
 const MODES = { relay: 'Point relais', home: 'Domicile', pickup: 'Retrait à Bordeaux' };
-const toCheck = (o) => o.status === 'to_collect' && !!o.stripe_session?.startsWith('paypal:');
 const STATES = { to_collect: ', à encaisser en espèces', shipped: ', expédiée', completed: ', remise' };
 
 export function Admin() {
@@ -136,8 +135,7 @@ export function Admin() {
       {data.orders.map((o) => (
         <article key={o.number}>
           <h2>{o.customer_name || o.email}</h2>
-          <p>{o.number}, {euros(o.total_cents)}, {MODES[o.delivery]}{toCheck(o) ? '' : STATES[o.status] ?? ''}</p>
-          {toCheck(o) && <p role="alert">Paiement PayPal en attente : n’expédiez qu’après avoir vu {euros(o.total_cents)} arriver sur PayPal.</p>}
+          <p>{o.number}, {euros(o.total_cents)}, {MODES[o.delivery]}{STATES[o.status] ?? ''}</p>
           {o.starts_at && <p><b>Retrait {slotText(o.starts_at)}</b>, {o.slot_status === 'confirmed' ? 'créneau validé' : 'à valider'}</p>}
           <p>{o.items.map(itemName).join(', ')}</p>
           <p>{o.delivery === 'relay' ? o.relay_point : o.delivery === 'home' ? `${o.street}, ${o.postcode} ${o.city}` : ''}</p>
@@ -152,10 +150,7 @@ export function Admin() {
             {o.slot_status === 'pending' && ['paid', 'to_collect'].includes(o.status) && (
               <button className="btn" disabled={busy === o.number} onClick={() => act('confirm', o.number)}>Valider le créneau</button>
             )}
-            {toCheck(o) && (
-              <button className="btn" disabled={busy === o.number} onClick={() => confirm(`Avez-vous bien reçu ${euros(o.total_cents)} sur PayPal ?`) && act('paypal-paid', o.number)}>Paiement PayPal reçu</button>
-            )}
-            {o.delivery === 'pickup' && ['paid', 'to_collect'].includes(o.status) && !toCheck(o) && (
+            {o.delivery === 'pickup' && ['paid', 'to_collect'].includes(o.status) && (
               <button className="link" disabled={busy === o.number} onClick={() => act('collected', o.number)}>
                 {o.status === 'to_collect' ? 'Payée et remise' : 'Marquer comme remise'}
               </button>
