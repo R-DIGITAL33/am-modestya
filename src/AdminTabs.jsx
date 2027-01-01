@@ -1,19 +1,42 @@
 import { useCallback, useEffect, useState } from 'react';
 import { euros, label } from './data.js';
 
-// Petit son quand une vente arrive pendant que la page est ouverte.
+// Son de caisse « cha-ching », joué quand une vente arrive pendant que l'appli est ouverte.
 let audio;
-export function beep() {
+export function unlockSound() {
+  // Le navigateur n'autorise le son qu'après un appui sur l'écran.
+  audio ??= new (window.AudioContext ?? window.webkitAudioContext)();
+  if (audio.state !== 'running') audio.resume();
+}
+
+function ring(at, frequency, length, volume) {
+  const o = audio.createOscillator();
+  const g = audio.createGain();
+  o.frequency.value = frequency;
+  g.gain.setValueAtTime(volume, at);
+  g.gain.exponentialRampToValueAtTime(0.001, at + length);
+  o.connect(g).connect(audio.destination);
+  o.start(at);
+  o.stop(at + length);
+}
+
+export function chaChing() {
   if (!audio) return;
-  [880, 1175].forEach((f, i) => {
-    const o = audio.createOscillator();
-    const g = audio.createGain();
-    o.frequency.value = f;
-    g.gain.setValueAtTime(0.25, audio.currentTime + i * 0.18);
-    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + i * 0.18 + 0.35);
-    o.connect(g).connect(audio.destination);
-    o.start(audio.currentTime + i * 0.18);
-    o.stop(audio.currentTime + i * 0.18 + 0.36);
+  const now = audio.currentTime;
+  // « cha » : le tiroir-caisse, un court souffle métallique
+  const noise = audio.createBuffer(1, audio.sampleRate * 0.09, audio.sampleRate);
+  noise.getChannelData(0).forEach((_, i, d) => (d[i] = (Math.random() * 2 - 1) * (1 - i / d.length)));
+  const source = audio.createBufferSource();
+  const filter = audio.createBiquadFilter();
+  filter.type = 'highpass';
+  filter.frequency.value = 3500;
+  source.buffer = noise;
+  source.connect(filter).connect(audio.destination);
+  source.start(now);
+  // « ching » : deux notes de clochette qui résonnent
+  [[0.1, 1976], [0.17, 2637]].forEach(([delay, f]) => {
+    ring(now + delay, f, 0.9, 0.22);
+    ring(now + delay, f * 2.76, 0.35, 0.07);
   });
 }
 
@@ -33,10 +56,8 @@ export function Alerts({ call }) {
   }, []);
 
   const enable = async () => {
-    // Le son doit être autorisé par un appui sur un bouton.
-    audio ??= new (window.AudioContext ?? window.webkitAudioContext)();
-    await audio.resume();
-    beep();
+    unlockSound();
+    chaChing();
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       setMessage('Le son est activé sur cette page. Sur iPhone, ajoutez d’abord la page à l’écran d’accueil (bouton Partager), ouvrez-la depuis l’icône, puis appuyez de nouveau ici.');
       return;
@@ -47,7 +68,7 @@ export function Alerts({ call }) {
       const worker = await navigator.serviceWorker.ready;
       const { key } = await call('push-key');
       const subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) });
-      await call('subscribe', { endpoint: subscription.endpoint });
+      await call('subscribe', subscription.toJSON());
       const { sent } = await call('test-push', {});
       setMessage(sent ? 'Notifications activées : un essai vient de partir.' : 'Appareil enregistré, mais l’essai n’est pas parti.');
     } catch (e) {

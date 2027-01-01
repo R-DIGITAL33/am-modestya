@@ -327,3 +327,5 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .bars b { font-weight: 500; }
 .bars b small { display: inline; font-weight: 300; }
 .bars i { grid-column: 1 / -1; display: block; height: 10px; background: var(--berry); border-radius: 0 4px 4px 0; }
+.live { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.live i { width: 10px; height: 10px; border-radius: 50%; background: #2e8b57; }

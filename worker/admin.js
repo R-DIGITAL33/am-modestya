@@ -2,6 +2,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { labelsOn, makeLabel } from './mondialrelay.js';
 import { isPushEndpoint, notifySale, publicKey } from './push.js';
+import { liveCount } from './events.js';
 
 const SOLD = "('paid', 'shipped', 'completed', 'to_collect')";
 const bad = (error, status = 400) => Response.json({ error }, { status });
@@ -39,7 +40,7 @@ export async function admin(request, env) {
       `SELECT i.order_id, i.quantity, i.gift_box, v.product, v.name FROM order_items i JOIN variants v ON v.id = i.variant_id
        WHERE i.order_id IN (SELECT o.id FROM orders o WHERE ${filter} ORDER BY o.id DESC LIMIT 100)`
     ).all();
-    return Response.json({ labels: labelsOn(env), orders: orders.map((o) => ({ ...o, items: items.filter((i) => i.order_id === o.id) })) });
+    return Response.json({ live: await liveCount(env), labels: labelsOn(env), orders: orders.map((o) => ({ ...o, items: items.filter((i) => i.order_id === o.id) })) });
   }
 
   if (route === 'GET /api/admin/stats') return Response.json(await stats(env));
@@ -63,10 +64,14 @@ export async function admin(request, env) {
   }
   if (route === 'POST /api/admin/subscribe') {
     if (typeof body.endpoint !== 'string' || !isPushEndpoint(body.endpoint)) return bad('Appareil non reconnu.');
-    await env.DB.prepare('INSERT OR IGNORE INTO push_subscriptions (endpoint) VALUES (?1)').bind(body.endpoint).run();
+    const { p256dh, auth } = body.keys ?? {};
+    if (typeof p256dh !== 'string' || typeof auth !== 'string') return bad('Appareil non reconnu.');
+    await env.DB.prepare('INSERT INTO push_subscriptions (endpoint, p256dh, auth) VALUES (?1, ?2, ?3) ON CONFLICT (endpoint) DO UPDATE SET p256dh = ?2, auth = ?3')
+      .bind(body.endpoint, p256dh, auth)
+      .run();
     return Response.json({ ok: true });
   }
-  if (route === 'POST /api/admin/test-push') return Response.json({ sent: await notifySale(env) });
+  if (route === 'POST /api/admin/test-push') return Response.json({ sent: await notifySale(env, { title: '1 tapis vendu · 34,99 €', body: 'Exemple : 1 × Tapis rose' }) });
 
   const { number } = body;
   if (typeof number !== 'string') return bad('Demande invalide.');

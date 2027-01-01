@@ -55,6 +55,28 @@ function App() {
   const [menu, setMenu] = useState(false);
   const [cart, setCart] = useSaved('am-cart');
   useEffect(() => track('visit'), []);
+
+  // Signale la visite en cours tant que la page est affichée (identifiant au hasard, sans cookie).
+  useEffect(() => {
+    if (path === '/admin') return;
+    const beat = () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        let id = sessionStorage.getItem('am-live');
+        if (!id) sessionStorage.setItem('am-live', (id = crypto.randomUUID()));
+        fetch('/api/ping', { method: 'POST', body: id }).catch(() => {});
+      } catch {
+        // stockage indisponible : pas de comptage
+      }
+    };
+    beat();
+    const timer = setInterval(beat, 30000);
+    document.addEventListener('visibilitychange', beat);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', beat);
+    };
+  }, [path === '/admin']);
   const params = new URLSearchParams(location.search);
 
   // Le stock est relu toutes les 30 secondes.

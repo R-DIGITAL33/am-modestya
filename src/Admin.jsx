@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { euros } from './data.js';
-import { StockTab, StatsTab, Alerts, beep } from './AdminTabs.jsx';
+import { StockTab, StatsTab, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
 
+// La connexion reste enregistrée sur l'appareil jusqu'à « Se déconnecter ».
 const store = (v) => {
   try {
-    if (v === undefined) return sessionStorage.getItem('am-admin') ?? '';
-    sessionStorage.setItem('am-admin', v);
+    if (v === undefined) return localStorage.getItem('am-admin') ?? '';
+    localStorage.setItem('am-admin', v);
   } catch {
     // stockage indisponible : le mot de passe sera redemandé
   }
@@ -32,6 +33,11 @@ export function Admin() {
         body: body && JSON.stringify(body),
       });
       const result = await r.json();
+      if (r.status === 401) {
+        store('');
+        setPassword('');
+        setData(null);
+      }
       if (!r.ok) throw new Error(result.error);
       return result;
     },
@@ -43,7 +49,7 @@ export function Admin() {
       call('orders')
         .then((d) => {
           const last = Math.max(0, ...d.orders.map((o) => o.id));
-          if (newest.current !== null && last > newest.current) beep();
+          if (newest.current !== null && last > newest.current) chaChing();
           newest.current = last;
           setData(d);
           setError('');
@@ -52,6 +58,18 @@ export function Admin() {
         .catch((e) => setError(e.message)),
     [call, password]
   );
+
+  // Après un retour sur l'appli, le premier appui réactive le son.
+  useEffect(() => {
+    addEventListener('pointerdown', unlockSound);
+    // Une notification reçue appli ouverte met la liste à jour tout de suite.
+    const pushed = () => load();
+    navigator.serviceWorker?.addEventListener('message', pushed);
+    return () => {
+      removeEventListener('pointerdown', unlockSound);
+      navigator.serviceWorker?.removeEventListener('message', pushed);
+    };
+  }, [load]);
 
   useEffect(() => {
     if (!password) return;
@@ -71,6 +89,16 @@ export function Admin() {
     setBusy('');
   };
 
+  const logout = () => {
+    store('');
+    setPassword('');
+    setTyped('');
+    setData(null);
+    newest.current = null;
+  };
+
+  if (!data && password && !error) return <section className="page narrow center"><p role="status">Connexion…</p></section>;
+
   if (!data) {
     return (
       <section className="page narrow orders">
@@ -87,6 +115,7 @@ export function Admin() {
   return (
     <section className="page narrow orders">
       <h1>Espace boutique</h1>
+      <p className="live" role="status"><i />{data.live} {data.live > 1 ? 'personnes' : 'personne'} sur le site en ce moment</p>
       <Alerts call={call} />
       <div className="tabs" role="tablist">
         {[['orders', 'Commandes'], ['stock', 'Stock'], ['stats', 'Statistiques']].map(([id, name]) => (
@@ -124,6 +153,7 @@ export function Admin() {
       ))}
         </>
       )}
+      <p className="center"><button type="button" className="link" onClick={logout}>Se déconnecter</button></p>
     </section>
   );
 }

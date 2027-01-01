@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../worker/index.js';
-import { isPushEndpoint, notifySale } from '../worker/push.js';
+import { isPushEndpoint, notifySale, saleMessage } from '../worker/push.js';
 
 function setup() {
   const db = new DatabaseSync(':memory:');
@@ -44,14 +44,20 @@ test('la notification est signée et un appareil disparu est oublié', async () 
   const env = setup();
   assert.equal(isPushEndpoint('https://web.push.apple.com/abc'), true);
   assert.equal(isPushEndpoint('https://exemple.fr/abc'), false);
-  await call(env, 'subscribe', { endpoint: 'https://fcm.googleapis.com/fcm/send/1' });
+  const device = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const p256dh = Buffer.from(await crypto.subtle.exportKey('raw', device.publicKey)).toString('base64url');
+  const secret = crypto.getRandomValues(new Uint8Array(16));
+  await call(env, 'subscribe', { endpoint: 'https://fcm.googleapis.com/fcm/send/1', keys: { p256dh, auth: Buffer.from(secret).toString('base64url') } });
   const key = (await (await call(env, 'push-key')).json()).key;
   let auth;
+  let sent;
   globalThis.fetch = async (url, init) => {
     auth = init.headers.Authorization;
+    sent = Buffer.from(init.body);
     return new Response(null, { status: 201 });
   };
-  assert.equal(await notifySale(env), 1);
+  assert.equal(await notifySale(env, { title: '1 tapis vendu', body: 'Tapis rose' }), 1);
+  assert.deepEqual(JSON.parse(await decrypt(sent, device, secret)), { title: '1 tapis vendu', body: 'Tapis rose' });
   const [, jwt, k] = auth.match(/^vapid t=([^,]+), k=(.+)$/);
   assert.equal(k, key);
   const [head, claims, signature] = jwt.split('.');
@@ -61,4 +67,39 @@ test('la notification est signée et un appareil disparu est oublié', async () 
   globalThis.fetch = async () => new Response(null, { status: 410 });
   await notifySale(env);
   assert.equal(env.DB.db.prepare('SELECT COUNT(*) n FROM push_subscriptions').get().n, 0);
+});
+
+// Ce que fait le téléphone à la réception (RFC 8291).
+async function decrypt(message, device, auth) {
+  const hkdf = async (salt, secret, info, length) =>
+    Buffer.from(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']), length * 8));
+  const salt = message.subarray(0, 16);
+  const server = message.subarray(21, 21 + message[20]);
+  const theirs = await crypto.subtle.importKey('raw', server, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: theirs }, device.privateKey, 256);
+  const mine = Buffer.from(await crypto.subtle.exportKey('raw', device.publicKey));
+  const ikm = await hkdf(auth, shared, Buffer.concat([Buffer.from('WebPush: info\0'), mine, server]), 32);
+  const key = await crypto.subtle.importKey('raw', await hkdf(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['decrypt']);
+  const iv = await hkdf(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12);
+  const clear = Buffer.from(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, message.subarray(21 + message[20])));
+  assert.equal(clear.at(-1), 2);
+  return clear.subarray(0, -1).toString();
+}
+
+test('la notification dit ce qui a été vendu et le prix', async () => {
+  const env = setup();
+  env.DB.db.exec("INSERT INTO orders (number, email, delivery, payment, status, total_cents, customer_name) VALUES ('A', '', 'home', 'card', 'paid', 4899, 'Amina T')");
+  env.DB.db.exec("INSERT INTO order_items VALUES (1, 'tapis-rose', 1, 3300, 1), (1, 'tote', 1, 1600, 0)");
+  assert.deepEqual(await saleMessage(env, 1), { title: '1 tapis et 1 tote bag vendus · 48,99 €', body: '1 × Tapis rose + boîte cadeau, 1 × Tote bag Pray about it — Amina T' });
+});
+
+test('compte les visites en direct, une fois chacune', async () => {
+  const env = setup();
+  const ping = (id) => worker.fetch(new Request('https://b.test/api/ping', { method: 'POST', body: id }), env);
+  const id = '11111111-1111-1111-1111-111111111111';
+  await ping(id);
+  await ping(id);
+  await ping('n’importe quoi');
+  env.DB.db.prepare('INSERT INTO live VALUES (?, ?)').run('ancienne', Date.now() - 120_000);
+  assert.equal((await (await call(env, 'orders')).json()).live, 1);
 });

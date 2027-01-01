@@ -2,7 +2,7 @@
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
 import { GIFT_CENTS, GIFT_GRAMS, cartGrams, parseGrid, shippingFor } from '../src/cart.js';
 import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
-import { notifySale } from './push.js';
+import { notifySale, saleMessage } from './push.js';
 import { count } from './events.js';
 
 const json = (body, status = 200) => Response.json(body, { status });
@@ -218,7 +218,7 @@ export async function webhook(request, env, ctx) {
       .bind(number, session.custom_fields?.find((f) => f.key === 'relais')?.text?.value ?? null)
       .first();
     // Notification et bordereau partent sans faire attendre Stripe.
-    const after = Promise.all([makeLabel(env, number), sale ? notifySale(env).catch((e) => console.error(e)) : null]);
+    const after = Promise.all([makeLabel(env, number), sale ? saleMessage(env, sale.id).then((m) => notifySale(env, m)).catch((e) => console.error(e)) : null]);
     if (ctx) ctx.waitUntil(after);
     else await after;
   }
