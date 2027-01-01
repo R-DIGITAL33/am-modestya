@@ -239,6 +239,21 @@ export async function admin(request, env) {
     return Response.json({ ok: true });
   }
 
+  // Avant l'ouverture : efface les commandes d'essai et remet les statistiques à zéro.
+  if (route === 'POST /api/admin/reset') {
+    if (body.confirm !== 'zero') return bad('Demande invalide.');
+    const mine = "FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status != 'cancelled'";
+    await env.DB.batch([
+      ...(body.restock === true
+        ? [env.DB.prepare(`UPDATE variants SET stock = stock + (SELECT SUM(i.quantity) ${mine} AND i.variant_id = variants.id) WHERE id IN (SELECT i.variant_id ${mine})`)]
+        : []),
+      env.DB.prepare('DELETE FROM order_items'),
+      env.DB.prepare('DELETE FROM orders'),
+      env.DB.prepare('DELETE FROM events'),
+    ]);
+    return Response.json({ ok: true });
+  }
+
   const { number } = body;
   if (typeof number !== 'string') return bad('Demande invalide.');
   if (route === 'POST /api/admin/label') await makeLabel(env, number);

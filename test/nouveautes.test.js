@@ -119,3 +119,14 @@ test('le même horaire se répète les jours choisis, sans doublon', async () =>
   await admin(env, 'slots-close-all', {});
   assert.deepEqual(await (await ask(env, '/api/slots')).json(), []);
 });
+
+test('repartir de zéro efface les commandes et les stats, et rend le stock', async () => {
+  const env = setup();
+  env.DB.db.exec("INSERT INTO orders (number, email, delivery, payment, status, total_cents) VALUES ('A', 'a@b.fr', 'pickup', 'card', 'paid', 2900), ('B', 'a@b.fr', 'pickup', 'card', 'cancelled', 2900)");
+  env.DB.db.exec("INSERT INTO order_items VALUES (1, 'tapis-rose', 2, 2900, 0), (2, 'tapis-rose', 5, 2900, 0)");
+  env.DB.db.exec("INSERT INTO events VALUES ('2099-01-01', 'visit', 9)");
+  assert.equal((await admin(env, 'reset', {})).status, 400);
+  assert.equal((await admin(env, 'reset', { confirm: 'zero', restock: true })).status, 200);
+  assert.equal(one(env, "SELECT stock FROM variants WHERE id = 'tapis-rose'").stock, 47);
+  assert.equal(one(env, 'SELECT (SELECT COUNT(*) FROM orders) + (SELECT COUNT(*) FROM events) AS n').n, 0);
+});

@@ -440,7 +440,20 @@ function Bars({ rows }) {
 }
 
 export function StatsTab({ call }) {
-  const [stats, , error] = useLoad(call, 'stats');
+  const [stats, reload, error] = useLoad(call, 'stats');
+  const [asking, setAsking] = useState(false);
+  const [restock, setRestock] = useState(true);
+  const [message, setMessage] = useState('');
+  const reset = async () => {
+    setAsking(false);
+    try {
+      await call('reset', { confirm: 'zero', restock });
+      setMessage('C’est fait : les commandes sont effacées et les statistiques repartent de zéro.');
+    } catch (e) {
+      setMessage(e.message);
+    }
+    reload();
+  };
   if (!stats) return <p role="status">{error || 'Chargement…'}</p>;
   const { total, month, funnel, best } = stats;
   const share = (n) => (funnel.visit ? `(${Math.round((100 * n) / funnel.visit)} % des visites)` : '');
@@ -458,6 +471,16 @@ export function StatsTab({ call }) {
       <Bars rows={[['Visites', funnel.visit], ['Ajouts au panier', funnel.cart, share(funnel.cart)], ['Paiements commencés', funnel.checkout, share(funnel.checkout)], ['Commandes payées', funnel.paid, share(funnel.paid)]]} />
       <h2>Articles les plus vendus</h2>
       {best.length ? <Bars rows={best.map((b) => [label(b), b.n])} /> : <p>Aucune vente pour le moment.</p>}
+      <h2>Avant l’ouverture</h2>
+      <p>Efface les commandes d’essai et remet les statistiques à zéro.</p>
+      <button type="button" className="btn ghost" onClick={() => setAsking(true)}>Repartir de zéro</button>
+      {message && <p role="status">{message}</p>}
+      {asking && (
+        <ConfirmDialog title="Repartir de zéro ?" onCancel={() => setAsking(false)} onConfirm={reset}>
+          <p>Toutes les commandes, même payées, et les statistiques seront effacées. C’est définitif. Les produits, les comptes, la newsletter et les codes promo restent.</p>
+          <label className="check"><input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} />Remettre les articles commandés dans le stock</label>
+        </ConfirmDialog>
+      )}
     </>
   );
 }

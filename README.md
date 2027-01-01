@@ -100,3 +100,7 @@ Les créneaux se créent dans `/admin`, onglet « Créneaux » : du … au …, 
 reste possible (créneau convenu ensuite) mais le paiement en espèces n'est pas proposé. En
 espèces : 5 articles par commande et 2 réservations en attente par personne au plus. « Annuler »
 remet le stock ; une commande payée par carte se rembourse depuis Stripe.
+
+## Compte à rebours (avant l'ouverture)
+
+Le dossier `rebours/` est une page à part, publiée comme un deuxième projet Cloudflare (dossier racine `rebours`, commande de déploiement `npx wrangler deploy`). La date se change dans `rebours/public/index.html` (`OUVERTURE`). Ajoutez `?essai` à l'adresse pour voir l'animation tout de suite.
