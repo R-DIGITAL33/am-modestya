@@ -4,6 +4,16 @@ export const FREE_TOTE_FROM = 8500; // un tote bag offert dès ce montant d'arti
 // Nom affiché partout : un produit ajouté depuis l'admin garde le nom saisi.
 export const productName = (p) => (p.product === 'tapis' ? `Tapis ${p.name.toLowerCase()}` : p.product === 'tote' ? `Tote bag ${p.name}` : p.name);
 
+// Les dates « AAAA-MM-JJ » de « from » à « until » qui tombent un des jours choisis (0 = dimanche), 93 au plus.
+export function slotDays(from, until, days) {
+  const out = [];
+  const end = Date.parse(`${until}T00:00Z`);
+  for (let t = Date.parse(`${from}T00:00Z`), n = 0; t <= end && n < 93; t += 86400_000, n += 1) {
+    if (days.includes(new Date(t).getUTCDay())) out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out;
+}
+
 // Prix d'un article après un code promo, en pourcentage.
 export const promoPrice = (unit, percent) => Math.round((unit * (100 - (percent ?? 0))) / 100);
 

@@ -9,7 +9,7 @@ export const TAKEN = "(SELECT COUNT(*) FROM orders o WHERE o.slot_id = slots.id 
 
 export async function openSlots(env) {
   const { results } = await env.DB.prepare(
-    `SELECT id, starts_at, ends_at, capacity - ${TAKEN} AS left FROM slots WHERE open = 1 AND ${NOT_OVER} > ?1 ORDER BY starts_at LIMIT 60`
+    `SELECT id, starts_at, ends_at, capacity - ${TAKEN} AS left FROM slots WHERE open = 1 AND ${NOT_OVER} > ?1 ORDER BY starts_at LIMIT 200`
   ).bind(parisNow()).all();
   return results.filter((s) => s.left > 0);
 }

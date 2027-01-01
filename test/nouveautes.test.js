@@ -107,3 +107,15 @@ test('un créneau du jour reste proposé jusqu’à son heure de fin', async () 
   assert.equal((await (await ask(env, '/api/slots')).json()).length, 1);
   assert.equal((await admin(env, 'slot', { starts_at: '2000-01-01T10:00', ends_at: '11:00', capacity: 1 })).status, 400);
 });
+
+test('le même horaire se répète les jours choisis, sans doublon', async () => {
+  const env = setup();
+  const week = { starts_at: '2099-01-05T15:00', ends_at: '17:00', capacity: 2, until: '2099-01-18', days: [1, 2, 3, 4, 5] }; // lundi 5 janvier 2099
+  assert.equal((await (await admin(env, 'slot', week)).json()).added, 10);
+  assert.equal((await admin(env, 'slot', week)).status, 409);
+  assert.equal((await (await admin(env, 'slot', { ...week, until: '2099-01-19' })).json()).added, 1);
+  assert.equal((await admin(env, 'slot', { ...week, until: '2099-01-01' })).status, 400);
+  assert.equal((await admin(env, 'slot', { ...week, until: '2099-12-01' })).status, 400);
+  await admin(env, 'slots-close-all', {});
+  assert.deepEqual(await (await ask(env, '/api/slots')).json(), []);
+});

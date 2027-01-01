@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { euros, label, slotText } from './data.js';
+import { slotDays } from './cart.js';
 
 // Son de caisse « cha-ching », joué quand une vente arrive pendant que l'appli est ouverte.
 let audio;
@@ -334,32 +335,57 @@ export function StockTab({ call }) {
   );
 }
 
+const WEEK = [[1, 'Lun'], [2, 'Mar'], [3, 'Mer'], [4, 'Jeu'], [5, 'Ven'], [6, 'Sam'], [0, 'Dim']];
+const isoDay = (offset) => new Date(Date.now() + offset * 86400_000).toLocaleDateString('sv-SE');
+
 export function SlotsTab({ call }) {
-  // La date est déjà remplie (demain, 14 h à 18 h) : il suffit de la changer.
-  const today = new Date().toLocaleDateString('sv-SE');
-  const tomorrow = new Date(Date.now() + 86400_000).toLocaleDateString('sv-SE');
   const [slots, reload, loadError] = useLoad(call, 'slots');
-  const [form, setForm] = useState({ date: tomorrow, from: '14:00', to: '18:00', capacity: 1 });
+  // Déjà rempli (deux semaines à partir de demain, du lundi au vendredi) : il suffit de changer.
+  const [form, setForm] = useState({ date: isoDay(1), until: isoDay(14), from: '15:00', to: '17:00', capacity: 1 });
+  const [days, setDays] = useState([1, 2, 3, 4, 5]);
   const [error, setError] = useState('');
+  const [done, setDone] = useState('');
+  const count = slotDays(form.date, form.until, days).length;
 
   const send = async (path, body) => {
     setError('');
+    setDone('');
     try {
-      await call(path, body);
+      const { added } = await call(path, body);
+      if (added) setDone(added > 1 ? `${added} créneaux ajoutés.` : 'Créneau ajouté.');
     } catch (e) {
       setError(e.message);
     }
     reload();
   };
+  const input = (key, name, props) => (
+    <label>{name}<input required {...props} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value, ...(key === 'date' && e.target.value > form.until && { until: e.target.value }) })} /></label>
+  );
+  const add = (e) => {
+    e.preventDefault();
+    send('slot', { starts_at: `${form.date}T${form.from}`, ends_at: form.to, capacity: Number(form.capacity), until: form.until, days });
+  };
 
   return (
     <>
-      <form className="fields newslot" onSubmit={(e) => { e.preventDefault(); send('slot', { starts_at: `${form.date}T${form.from}`, ends_at: form.to, capacity: Number(form.capacity) }); }}>
-        {[['date', 'Date', { type: 'date', min: today }], ['from', 'De', { type: 'time' }], ['to', 'À', { type: 'time' }], ['capacity', 'Nombre de commandes', { type: 'number', min: 1, max: 100 }]].map(([key, name, props]) => (
-          <label key={key}>{name}<input required {...props} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></label>
-        ))}
-        <button className="btn">Ajouter le créneau</button>
+      <form className="newslot" onSubmit={add}>
+        <div className="fields">
+          {input('date', 'Du', { type: 'date', min: isoDay(0) })}
+          {input('until', 'Au (dernier jour)', { type: 'date', min: form.date })}
+        </div>
+        <div className="week" role="group" aria-label="Jours">
+          {WEEK.map(([n, name]) => (
+            <button key={n} type="button" aria-pressed={days.includes(n)} onClick={() => setDays(days.includes(n) ? days.filter((d) => d !== n) : [...days, n])}>{name}</button>
+          ))}
+        </div>
+        <div className="fields">
+          {input('from', 'De', { type: 'time' })}
+          {input('to', 'À', { type: 'time' })}
+        </div>
+        <div className="fields">{input('capacity', 'Commandes par jour', { type: 'number', min: 1, max: 100 })}</div>
+        <button className="btn" disabled={!count}>{count > 1 ? `Ajouter ${count} créneaux` : count ? 'Ajouter le créneau' : 'Aucun jour choisi'}</button>
       </form>
+      {done && <p role="status">{done}</p>}
       {(error || loadError) && <p role="alert">{error || loadError}</p>}
       {slots?.length === 0 && <p>Aucun créneau à venir. Tant qu’il n’y en a pas, le paiement en espèces n’est pas proposé.</p>}
       {slots?.map((s) => (
@@ -369,6 +395,7 @@ export function SlotsTab({ call }) {
           <button type="button" className="link" onClick={() => confirm('Fermer ce créneau ? Les commandes déjà prises restent.') && send('slot-close', { id: s.id })}>Fermer ce créneau</button>
         </article>
       ))}
+      {slots?.length > 1 && <p className="center"><button type="button" className="link danger" onClick={() => confirm(`Fermer les ${slots.length} créneaux ? Les commandes déjà prises restent.`) && send('slots-close-all', {})}>Fermer tous les créneaux</button></p>}
     </>
   );
 }

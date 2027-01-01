@@ -96,7 +96,7 @@ npx wrangler d1 migrations apply DB --remote && npx wrangler deploy
 
 ## Retrait à Bordeaux
 
-Les créneaux se créent dans `/admin`, onglet « Créneaux » : une date, une plage « de … à … » et le nombre de commandes acceptées. Tant qu'il n'y en a pas, le retrait
+Les créneaux se créent dans `/admin`, onglet « Créneaux » : du … au …, les jours de la semaine, une plage « de … à … » et le nombre de commandes par jour. Tant qu'il n'y en a pas, le retrait
 reste possible (créneau convenu ensuite) mais le paiement en espèces n'est pas proposé. En
 espèces : 5 articles par commande et 2 réservations en attente par personne au plus. « Annuler »
 remet le stock ; une commande payée par carte se rembourse depuis Stripe.

@@ -1,5 +1,6 @@
 // Appli admin, protégée par le secret ADMIN_PASSWORD.
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { slotDays } from '../src/cart.js';
 import { labelsOn, makeLabel } from './mondialrelay.js';
 import { isPushEndpoint, notifySale, publicKey } from './push.js';
 import { liveCount } from './events.js';
@@ -163,13 +164,34 @@ export async function admin(request, env) {
     ]);
     return Response.json({ ok: true });
   }
+  // Un créneau, ou le même horaire répété certains jours jusqu'à « until ».
   if (route === 'POST /api/admin/slot') {
-    const { starts_at, ends_at, capacity } = body;
+    const { starts_at, ends_at, capacity, until, days } = body;
     if (!/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(starts_at) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(ends_at)) return bad('Indiquez la date, l’heure de début et l’heure de fin.');
-    if (ends_at <= starts_at.slice(11)) return bad('L’heure de fin doit être après l’heure de début.');
-    if (`${starts_at.slice(0, 11)}${ends_at}` <= parisNow()) return bad('Ce créneau est déjà terminé : choisissez une date à venir.');
+    const [date, from] = starts_at.split('T');
+    if (ends_at <= from) return bad('L’heure de fin doit être après l’heure de début.');
     if (!whole(capacity, 100) || capacity < 1) return bad('Indiquez entre 1 et 100 places.');
-    await env.DB.prepare('INSERT INTO slots (starts_at, ends_at, capacity) VALUES (?1, ?2, ?3)').bind(starts_at, ends_at, capacity).run();
+    let dates = [date];
+    if (until !== undefined) {
+      const span = (Date.parse(`${until}T00:00Z`) - Date.parse(`${date}T00:00Z`)) / 86400_000;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || !(span >= 0)) return bad('La date de fin doit être après la date de début.');
+      if (span > 92) return bad('Trois mois au maximum à la fois.');
+      dates = slotDays(date, until, Array.isArray(days) ? days : []);
+      if (!dates.length) return bad('Aucun des jours cochés ne tombe entre ces deux dates.');
+    }
+    const now = parisNow();
+    const coming = dates.filter((d) => `${d}T${ends_at}` > now);
+    if (!coming.length) return bad('Ce créneau est déjà terminé : choisissez une date à venir.');
+    // Un créneau identique déjà ouvert n'est pas créé deux fois.
+    const { results } = await env.DB.prepare('SELECT starts_at, ends_at FROM slots WHERE open = 1').all();
+    const known = new Set(results.map((s) => `${s.starts_at} ${s.ends_at}`));
+    const fresh = coming.filter((d) => !known.has(`${d}T${from} ${ends_at}`));
+    if (!fresh.length) return bad('Ces créneaux existent déjà.', 409);
+    await env.DB.batch(fresh.map((d) => env.DB.prepare('INSERT INTO slots (starts_at, ends_at, capacity) VALUES (?1, ?2, ?3)').bind(`${d}T${from}`, ends_at, capacity)));
+    return Response.json({ ok: true, added: fresh.length });
+  }
+  if (route === 'POST /api/admin/slots-close-all') {
+    await env.DB.prepare('UPDATE slots SET open = 0 WHERE open = 1').run();
     return Response.json({ ok: true });
   }
   if (route === 'POST /api/admin/slot-close') {
