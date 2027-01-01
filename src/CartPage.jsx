@@ -263,7 +263,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
               {slots.length > 0 && (
                 <fieldset className="slots">
                   <legend>Paiement</legend>
-                  <label><input type="radio" name="payment" checked={!cash} onChange={() => setPayment('card')} /><span>Maintenant, par carte ou Apple Pay</span></label>
+                  <label><input type="radio" name="payment" checked={!cash} onChange={() => setPayment('card')} /><span>Maintenant, par carte, Apple Pay ou PayPal</span></label>
                   <label><input type="radio" name="payment" checked={cash} onChange={() => setPayment('cash')} /><span>En espèces, au retrait</span></label>
                 </fieldset>
               )}
@@ -314,7 +314,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
             </button>
           </div>
           {error && <p role="alert">{error}</p>}
-          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Paiement sécurisé par Stripe : carte, Apple Pay ou Google Pay.'}</p>
+          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Paiement sécurisé par Stripe : carte, Apple Pay, Google Pay ou PayPal.'}</p>
           <Link className="link" to="/catalogue">Continuer mes achats</Link>
         </div>
       </form>

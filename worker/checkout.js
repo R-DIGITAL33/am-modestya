@@ -166,6 +166,7 @@ export async function checkout(request, env, ctx) {
     mode: 'payment',
     locale: 'fr',
     'allowed_payment_method_types[0]': 'card', // carte, dont Apple Pay et Google Pay
+    'allowed_payment_method_types[1]': 'paypal', // affiché si PayPal est activé dans Stripe
     success_url: `${origin}/merci?commande=${number}`,
     cancel_url: `${origin}/panier?annule=${number}`,
     expires_at: String(expires),
@@ -201,7 +202,12 @@ export async function checkout(request, env, ctx) {
   }
 
   try {
-    const session = await stripe(env, 'checkout/sessions', params);
+    // Si Stripe refuse PayPal (pas activé), la carte reste possible : aucune vente bloquée.
+    const session = await stripe(env, 'checkout/sessions', params).catch((e) => {
+      if (!/paypal/i.test(e.message)) throw e;
+      delete params['allowed_payment_method_types[1]'];
+      return stripe(env, 'checkout/sessions', params);
+    });
     await env.DB.prepare('UPDATE orders SET stripe_session = ?1 WHERE number = ?2').bind(session.id, number).run();
     await count(env, 'checkout');
     return json({ url: session.url, number });
