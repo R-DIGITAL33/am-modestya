@@ -4,7 +4,12 @@ import { createHash } from 'node:crypto';
 const SEARCH_URL = 'https://api.mondialrelay.com/Web_Services.asmx';
 const LABEL_URL = 'https://connect-api.mondialrelay.com/api/shipment';
 
-export const relaySearchOn = (env) => Boolean(env.MR_ENSEIGNE && env.MR_PRIVATE_KEY);
+// Identifiants de test publiés par Mondial Relay : ils servent à chercher des points relais
+// tant que ceux de la boutique manquent, et jamais avec une clé Stripe réelle.
+const TEST = { MR_ENSEIGNE: 'BDTEST13', MR_PRIVATE_KEY: 'TestAPI1key' };
+const searchKeys = (env) =>
+  env.MR_ENSEIGNE && env.MR_PRIVATE_KEY ? env : env.STRIPE_SECRET_KEY?.includes('_live_') ? null : TEST;
+export const relaySearchOn = (env) => Boolean(searchKeys(env));
 const SENDER = ['SENDER_NAME', 'SENDER_STREET', 'SENDER_POSTCODE', 'SENDER_CITY', 'SENDER_PHONE', 'SENDER_EMAIL'];
 export const labelsOn = (env) => ['MR_API_LOGIN', 'MR_API_PASSWORD', 'MR_CUSTOMER_ID', ...SENDER].every((k) => env[k]);
 
@@ -22,13 +27,14 @@ export function phone(raw) {
 }
 
 export async function searchRelays(env, postcode, grams) {
+  const keys = searchKeys(env);
   // L'ordre des champs est celui du calcul de la clé de sécurité.
   const fields = {
-    Enseigne: env.MR_ENSEIGNE, Pays: 'FR', NumPointRelais: '', Ville: '', CP: postcode, Latitude: '', Longitude: '',
+    Enseigne: keys.MR_ENSEIGNE, Pays: 'FR', NumPointRelais: '', Ville: '', CP: postcode, Latitude: '', Longitude: '',
     Taille: '', Poids: String(Math.max(15, grams || 1000)), Action: '24R', DelaiEnvoi: '0', RayonRecherche: '20',
     TypeActivite: '', NombreResultats: '10',
   };
-  const security = createHash('md5').update(Object.values(fields).join('') + env.MR_PRIVATE_KEY).digest('hex').toUpperCase();
+  const security = createHash('md5').update(Object.values(fields).join('') + keys.MR_PRIVATE_KEY).digest('hex').toUpperCase();
   const body = Object.entries({ ...fields, Security: security }).map(([k, v]) => `<${k}>${escape(v)}</${k}>`).join('');
   const r = await fetch(SEARCH_URL, {
     method: 'POST',
@@ -42,6 +48,7 @@ export async function searchRelays(env, postcode, grams) {
     id: tag(p, 'Num'),
     name: tag(p, 'LgAdr1'),
     address: [tag(p, 'LgAdr3'), `${tag(p, 'CP')} ${tag(p, 'Ville')}`].filter(Boolean).join(', '),
+    meters: Number(tag(p, 'Distance')) || null,
   }));
 }
 

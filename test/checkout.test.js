@@ -30,7 +30,8 @@ function d1() {
 
 const setup = () => ({ DB: d1(), STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_x', SHIPPING_GRID: '1000:490,3000:690', HOME_GRID: '1000:949,3000:1099', PACKAGING_GRAMS: '100' });
 const post = (path, body, headers) => new Request(`https://boutique.test${path}`, { method: 'POST', body, headers });
-const pay = (env, items, delivery = 'relay') => worker.fetch(post('/api/checkout', JSON.stringify({ delivery, items })), env);
+const pay = (env, items, delivery = 'relay') => worker.fetch(post('/api/checkout', JSON.stringify({ delivery, items, customer, relay: delivery === 'relay' ? { id: '066974', name: 'R', address: 'A' } : undefined })), env);
+const customer = { first: 'Amina', last: 'Test', email: 'a@b.fr', phone: '06 00 00 00 00', street: '1 rue A', postcode: '33000', city: 'Bordeaux' };
 const stock = (env, id) => env.DB.db.prepare('SELECT stock FROM variants WHERE id = ?').get(id).stock;
 const order = (env) => env.DB.db.prepare('SELECT * FROM orders').get();
 
@@ -93,7 +94,8 @@ test('un paiement confirmé enregistre la commande', async () => {
     custom_fields: [{ key: 'relais', text: { value: 'Relais, Bordeaux' } }],
   });
   assert.equal(order(env).status, 'paid');
-  assert.equal(order(env).relay_point, 'Relais, Bordeaux');
+  assert.equal(order(env).relay_point, 'R, A');
+  assert.equal(order(env).phone, '+33600000000');
   assert.equal(stock(env, 'tote'), 29);
 });
 

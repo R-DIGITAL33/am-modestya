@@ -258,9 +258,6 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 
 /* Choix du point relais */
 .relays { display: grid; gap: 8px; max-height: 300px; overflow: auto; padding-left: 28px; }
-.relays form { display: flex; gap: 8px; }
-.relays form input { flex: 1; min-width: 0; width: auto; height: auto; padding: 10px 12px; font: inherit; font-size: 16px; border: 1px solid var(--line); background: #fff; }
-.relays form button { font: inherit; padding: 10px 14px; border: 1px solid var(--prune); background: none; color: var(--prune); cursor: pointer; }
 .relays p { margin: 0; font-size: 14px; }
 
 /* Page des commandes */
@@ -269,3 +266,10 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .orders h2 { margin: 0 0 4px; font-size: 24px; }
 .orders .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
 .orders input { width: 100%; max-width: 320px; height: auto; padding: 12px; font: inherit; border: 1px solid var(--line); margin-right: 12px; margin-bottom: 12px; }
+
+/* Coordonnées dans le panier */
+aside form { display: flex; flex-direction: column; gap: 12px; }
+.contact { grid-template-columns: 1fr 1fr; }
+.contact input { width: 100%; min-width: 0; height: auto; padding: 11px 12px; font: inherit; font-size: 16px; border: 1px solid var(--line); background: #fff; }
+.contact .email, .contact .phone, .contact .street { grid-column: 1 / -1; }
+.relays { flex-shrink: 0; }

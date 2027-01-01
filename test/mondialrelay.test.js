@@ -42,26 +42,26 @@ const fake = (answers = {}) => {
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), body: String(init.body) });
     if (String(url).includes('stripe')) return Response.json({ id: 'cs_1', url: 'https://stripe.test/pay' });
-    if (String(url).includes('asmx')) return new Response(answers.search ?? '<STAT>0</STAT><PointRelais_Details><Num>066974</Num><LgAdr1>TABAC DU PORT</LgAdr1><LgAdr3>2 QUAI</LgAdr3><CP>33000</CP><Ville>BORDEAUX</Ville></PointRelais_Details>');
+    if (String(url).includes('asmx')) return new Response(answers.search ?? '<STAT>0</STAT><PointRelais_Details><Num>066974</Num><LgAdr1>TABAC DU PORT</LgAdr1><LgAdr3>2 QUAI</LgAdr3><CP>33000</CP><Ville>BORDEAUX</Ville><Distance>250</Distance></PointRelais_Details>');
     return new Response(answers.label ?? '<ShipmentCreationResponse><ShipmentsList><Shipment ShipmentNumber="31234567"><LabelList><Label><Output>https://connect.mondialrelay.com/pdf?a=1&amp;b=2</Output></Label></LabelList></Shipment></ShipmentsList><StatusList/></ShipmentCreationResponse>');
   };
 };
 
-const paid = (env, session) => {
-  const body = JSON.stringify({ type: 'checkout.session.completed', data: { object: { metadata: { order: order(env).number }, payment_status: 'paid', ...session } } });
+const paid = (env) => {
+  const body = JSON.stringify({ type: 'checkout.session.completed', data: { object: { metadata: { order: order(env).number }, payment_status: 'paid' } } });
   const t = Math.floor(Date.now() / 1000);
   const v1 = createHmac('sha256', env.STRIPE_WEBHOOK_SECRET).update(`${t}.${body}`).digest('hex');
   return worker.fetch(req('/api/stripe/webhook', body, { 'stripe-signature': `t=${t},v1=${v1}` }), env);
 };
-const customer = { customer_details: { name: 'Éléonore Du Pont', email: 'c@exemple.fr', phone: '+33611111111', address: { line1: '3 allée des Rosées', postal_code: '33100', city: 'Bordeaux' } } };
+const customer = { first: 'Éléonore', last: 'Du Pont', email: 'c@exemple.fr', phone: '06 11 11 11 11', street: '3 allée des Rosées', postcode: '33100', city: 'Bordeaux' };
 const relay = { id: '066974', name: 'TABAC DU PORT', address: '2 QUAI, 33000 BORDEAUX' };
-const buy = (env, body) => worker.fetch(req('/api/checkout', JSON.stringify(body)), env);
+const buy = (env, body) => worker.fetch(req('/api/checkout', JSON.stringify({ customer, ...body })), env);
 
 test('liste les points relais avec la clé de sécurité attendue', async () => {
   const env = setup();
   fake();
   const r = await worker.fetch(req('/api/relays?cp=33000&g=1000'), env);
-  assert.deepEqual(await r.json(), [relay]);
+  assert.deepEqual(await r.json(), [{ ...relay, meters: 250 }]);
   const expected = createHash('md5').update('BDTEST13FR3300010' + '0024R02010PrivateK').digest('hex').toUpperCase();
   assert.match(calls[0].body, new RegExp(`<Security>${expected}</Security>`));
 });
@@ -72,8 +72,8 @@ test('un paiement crée un seul bordereau au nom de la cliente', async () => {
   assert.equal((await buy(env, { delivery: 'relay', items: [{ id: 'tapis-rose', qty: 1 }] })).status, 400); // point relais manquant
   await buy(env, { delivery: 'relay', relay, items: [{ id: 'tapis-rose', qty: 1 }] });
   assert.equal(order(env).shipping_cents, 599); // 900 g + 100 g de carton
-  await paid(env, customer);
-  await paid(env, customer);
+  await paid(env);
+  await paid(env);
   const labels = calls.filter((c) => c.url.includes('connect-api'));
   assert.equal(labels.length, 1);
   assert.match(labels[0].body, /Mode="24R" Location="FR-066974"/);
@@ -87,9 +87,10 @@ test('à domicile, le bordereau utilise l’adresse de livraison ; une erreur pe
   const env = setup();
   console.error = () => {};
   fake({ label: '<StatusList><Status Code="10" Level="Critical Error" Message="Adresse refusee"/></StatusList>' });
-  await buy(env, { delivery: 'home', items: [{ id: 'tapis-vert', gift: true, qty: 1 }] });
+  assert.equal((await buy(env, { delivery: 'home', customer: { ...customer, postcode: '97400' }, items: [{ id: 'tote', qty: 1 }] })).status, 400);
+  await buy(env, { delivery: 'home', customer: { ...customer, street: '9 rue Neuve', postcode: '75001', city: 'Paris' }, items: [{ id: 'tapis-vert', gift: true, qty: 1 }] });
   assert.equal(order(env).shipping_cents, 1099); // 900 + 400 + 100 g
-  await paid(env, { ...customer, collected_information: { shipping_details: { name: 'Amie Offerte', address: { line1: '9 rue Neuve', postal_code: '75001', city: 'Paris' } } } });
+  await paid(env);
   assert.equal(order(env).label_state, 'error');
   assert.equal(order(env).label_error, 'Adresse refusee');
 
@@ -119,4 +120,12 @@ test('la migration conserve les commandes déjà enregistrées', () => {
   db.exec(`BEGIN; ${all[3]} COMMIT;`);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM order_items').get().n, 1);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('sans identifiants, la recherche utilise ceux de test, mais jamais en vente réelle', async () => {
+  const env = { ...setup(), MR_ENSEIGNE: '', MR_PRIVATE_KEY: '' };
+  fake();
+  assert.equal((await worker.fetch(req('/api/relays?cp=33000'), env)).status, 200);
+  assert.match(calls[0].body, /<Enseigne>BDTEST13<\/Enseigne>/);
+  assert.equal((await worker.fetch(req('/api/relays?cp=33000'), { ...env, STRIPE_SECRET_KEY: 'sk_live_x' })).status, 400);
 });

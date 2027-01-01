@@ -1,7 +1,7 @@
 // Paiement par Stripe Checkout (carte et Apple Pay).
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
 import { GIFT_CENTS, GIFT_GRAMS, cartGrams, parseGrid, shippingFor } from '../src/cart.js';
-import { makeLabel, relaySearchOn } from './mondialrelay.js';
+import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
 
 const json = (body, status = 200) => Response.json(body, { status });
 const fail = (error, status = 400) => json({ error }, status);
@@ -33,12 +33,34 @@ function readItems(items) {
   return [...lines.values()];
 }
 
+// Coordonnées saisies dans le panier. L'adresse n'est demandée que pour un envoi.
+function readCustomer(c, delivery) {
+  const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const first = text(c?.first, 30);
+  const last = text(c?.last, 30);
+  const email = text(c?.email, 100);
+  const tel = phone(c?.phone);
+  if (!first || !last) return { error: 'Indiquez votre prénom et votre nom.' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Vérifiez votre adresse e-mail.' };
+  if (!tel) return { error: 'Vérifiez votre numéro de téléphone.' };
+  const person = { name: `${first} ${last}`, email, phone: tel, street: null, postcode: null, city: null };
+  if (delivery === 'pickup') return person;
+  const street = text(c.street, 80);
+  const postcode = text(c.postcode, 5);
+  const city = text(c.city, 40);
+  if (!street || !city) return { error: 'Indiquez votre adresse complète.' };
+  if (!/^(?!9[78])\d{5}$/.test(postcode)) return { error: 'Envoi en France métropolitaine uniquement : vérifiez le code postal.' };
+  return { ...person, street, postcode, city };
+}
+
 export async function checkout(request, env) {
   if (!paymentsOn(env)) return fail('Le paiement en ligne ouvre bientôt.', 503);
   const body = await request.json().catch(() => null);
   const items = readItems(body?.items);
   const delivery = body?.delivery;
   if (!items || !['relay', 'home', 'pickup'].includes(delivery)) return fail('Panier invalide.');
+  const customer = readCustomer(body.customer, delivery);
+  if (customer.error) return fail(customer.error);
   // Avec la recherche Mondial Relay, la cliente choisit son point relais avant de payer.
   let relay = null;
   if (delivery === 'relay' && relaySearchOn(env)) {
@@ -77,8 +99,11 @@ export async function checkout(request, env) {
     await env.DB.batch([
       ...lines.map((l) => env.DB.prepare('UPDATE variants SET stock = stock - ?1 WHERE id = ?2').bind(l.qty, l.id)),
       env.DB.prepare(
-        "INSERT INTO orders (number, email, delivery, payment, status, total_cents, shipping_cents, weight_grams, expires_at, relay_id, relay_point) VALUES (?1, '', ?2, 'card', 'reserved', ?3, ?4, ?5, ?6, ?7, ?8)"
-      ).bind(number, delivery, total, shipping, grams, new Date(expires * 1000).toISOString(), relay?.id ?? null, relay?.label ?? null),
+        "INSERT INTO orders (number, email, delivery, payment, status, total_cents, shipping_cents, weight_grams, expires_at, relay_id, relay_point, customer_name, phone, street, postcode, city) VALUES (?1, ?9, ?2, 'card', 'reserved', ?3, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?13, ?14)"
+      ).bind(
+        number, delivery, total, shipping, grams, new Date(expires * 1000).toISOString(), relay?.id ?? null, relay?.label ?? null,
+        customer.email, customer.name, customer.phone, customer.street, customer.postcode, customer.city
+      ),
       ...lines.map((l) =>
         env.DB.prepare(
           'INSERT INTO order_items (order_id, variant_id, quantity, unit_cents, gift_box) SELECT id, ?2, ?3, ?4, ?5 FROM orders WHERE number = ?1'
@@ -99,7 +124,7 @@ export async function checkout(request, env) {
     cancel_url: `${origin}/catalogue?annule=${number}`,
     expires_at: String(expires),
     'metadata[order]': number,
-    'phone_number_collection[enabled]': 'true',
+    customer_email: customer.email,
   };
   lines.forEach((l, i) => {
     params[`line_items[${i}][quantity]`] = String(l.qty);
@@ -115,9 +140,6 @@ export async function checkout(request, env) {
       'shipping_options[0][shipping_rate_data][fixed_amount][amount]': String(shipping),
       'shipping_options[0][shipping_rate_data][fixed_amount][currency]': 'eur',
     });
-    // Le bordereau a besoin du nom et d'une adresse : celle de livraison à domicile, sinon celle de la cliente.
-    if (delivery === 'home') params['shipping_address_collection[allowed_countries][0]'] = 'FR';
-    else params.billing_address_collection = 'required';
     if (delivery === 'relay' && !relay) {
       Object.assign(params, {
         'custom_fields[0][key]': 'relais',
@@ -146,7 +168,7 @@ export async function release(env, number) {
     env.DB.prepare(
       `UPDATE variants SET stock = stock + (SELECT SUM(i.quantity) ${mine} AND i.variant_id = variants.id) WHERE id IN (SELECT i.variant_id ${mine})`
     ).bind(number),
-    env.DB.prepare("UPDATE orders SET status = 'cancelled' WHERE number = ?1 AND status = 'reserved'").bind(number),
+    env.DB.prepare("UPDATE orders SET status = 'cancelled', email = '', customer_name = NULL, phone = NULL, street = NULL, postcode = NULL, city = NULL WHERE number = ?1 AND status = 'reserved'").bind(number),
   ]);
 }
 
@@ -188,22 +210,9 @@ export async function webhook(request, env, ctx) {
   const session = data.object;
   const number = session.metadata?.order;
   if (number && type === 'checkout.session.completed' && session.payment_status === 'paid') {
-    const customer = session.customer_details ?? {};
-    const shipTo = session.collected_information?.shipping_details ?? session.shipping_details;
-    const address = shipTo?.address ?? customer.address ?? {};
-    await env.DB.prepare(
-      "UPDATE orders SET status = 'paid', email = ?2, phone = ?3, relay_point = COALESCE(relay_point, ?4), customer_name = ?5, street = ?6, postcode = ?7, city = ?8 WHERE number = ?1 AND status = 'reserved'"
-    )
-      .bind(
-        number,
-        customer.email ?? '',
-        customer.phone ?? null,
-        session.custom_fields?.find((f) => f.key === 'relais')?.text?.value ?? null,
-        shipTo?.name ?? customer.name ?? null,
-        [address.line1, address.line2].filter(Boolean).join(' ') || null,
-        address.postal_code ?? null,
-        address.city ?? null
-      )
+    // Les coordonnées viennent du panier ; seul le point relais tapé à la main arrive par Stripe.
+    await env.DB.prepare("UPDATE orders SET status = 'paid', relay_point = COALESCE(relay_point, ?2) WHERE number = ?1 AND status = 'reserved'")
+      .bind(number, session.custom_fields?.find((f) => f.key === 'relais')?.text?.value ?? null)
       .run();
     // Le bordereau est préparé sans faire attendre Stripe.
     const label = makeLabel(env, number);
