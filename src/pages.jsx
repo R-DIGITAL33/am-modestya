@@ -31,7 +31,7 @@ export function Home({ shop }) {
           <p>Fleurs brodées, couche épaisse et douce, finitions à franges.</p>
           <Swatches rugs={RUGS} value={color} onChange={setColor} />
           <BuyActions product={rug} cart={cart} onAdd={() => add(rug, gift)} onBuy={() => buy(rug, gift)} />
-          <GiftToggle on={gift} onChange={toggleGift} />
+          <GiftToggle on={gift} onChange={toggleGift} rug={look} />
         </div>
       </section>
 
@@ -57,16 +57,17 @@ export function Home({ shop }) {
   );
 }
 
-function Card({ id, shop, photos, title, rug }) {
+function Card({ id, shop, title, rug }) {
   const { find, cart, add, buy } = shop;
   const [gift, setGift] = useState(false);
   const p = find(id);
+  const boxShot = gift && id === 'tapis-rose';
   return (
     <article className="card" id={id}>
-      {rug ? <Gallery key={String(gift)} photos={gift ? [GIFT_PHOTO, ...photos] : photos} /> : <ToteView />}
+      {rug ? <Gallery key={String(boxShot)} photos={boxShot ? [GIFT_PHOTO, ...rug.photos] : rug.photos} /> : <ToteView />}
       <h2>{title}</h2>
       <BuyActions product={p} cart={cart} onAdd={() => add(p, gift)} onBuy={() => buy(p, gift)} />
-      {rug && <GiftToggle on={gift} onChange={setGift} />}
+      {rug && <GiftToggle on={gift} onChange={setGift} rug={rug} />}
     </article>
   );
 }
@@ -76,7 +77,7 @@ export function Catalogue({ shop }) {
     <section className="page">
       <h1>Catalogue</h1>
       <div className="grid">
-        {RUGS.map((r) => <Card key={r.id} id={r.id} shop={shop} photos={r.photos} title={`Tapis ${r.name.toLowerCase()}`} rug />)}
+        {RUGS.map((r) => <Card key={r.id} id={r.id} shop={shop} title={`Tapis ${r.name.toLowerCase()}`} rug={r} />)}
         <Card id="tote" shop={shop} title="Tote bag Pray about it" />
       </div>
     </section>

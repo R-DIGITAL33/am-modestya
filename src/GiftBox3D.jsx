@@ -1,8 +1,8 @@
-// Le tapis se replie en deux, descend dans sa boîte, puis le ruban rose se noue.
+// Le tapis se replie en deux, descend dans sa boîte, puis le ruban, de la couleur du tapis, se noue.
 export function GiftBox3D({ rug }) {
   return (
-    <div className="gift3d" role="img" aria-label={`Le tapis ${rug.name.toLowerCase()} se plie dans sa boîte cadeau, fermée d’un ruban rose`}>
-      <div className="giftscene" style={{ '--img': `url(${rug.flat})`, '--r': rug.size[1] / rug.size[0] }}>
+    <div className="gift3d" role="img" aria-label={`Le tapis ${rug.name.toLowerCase()} se plie dans sa boîte cadeau, fermée d’un ruban assorti`}>
+      <div className="giftscene" style={{ '--img': `url(${rug.flat})`, '--r': rug.size[1] / rug.size[0], '--ribbon': rug.ribbon }}>
         <div className="box">
           <i className="base" /><i className="wall n" /><i className="wall s" /><i className="wall w" /><i className="wall e" />
         </div>
