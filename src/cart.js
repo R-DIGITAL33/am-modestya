@@ -1,6 +1,9 @@
 export const GIFT_CENTS = 400;
 export const GIFT_GRAMS = 180; // un tapis pèse 780 g, 960 g avec sa boîte
 export const FREE_TOTE_FROM = 8500; // un tote bag offert dès ce montant d'articles
+// Nom affiché partout : un produit ajouté depuis l'admin garde le nom saisi.
+export const productName = (p) => (p.product === 'tapis' ? `Tapis ${p.name.toLowerCase()}` : p.product === 'tote' ? `Tote bag ${p.name}` : p.name);
+
 // Prix d'un article après un code promo, en pourcentage.
 export const promoPrice = (unit, percent) => Math.round((unit * (100 - (percent ?? 0))) / 100);
 

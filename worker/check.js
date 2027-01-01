@@ -1,6 +1,7 @@
 // « Vérifier les réglages » : dit ce qui bloque, sans jamais renvoyer la valeur d'un secret.
 import { stripe, stripeReason } from './checkout.js';
 import { checkSearch, labelsOn, LABEL_SECRETS } from './mondialrelay.js';
+import { mailOn, send } from './mail.js';
 
 const line = (name, ok, detail) => ({ name, ok, detail });
 
@@ -24,11 +25,22 @@ async function card(env) {
   }
 }
 
+async function email(env) {
+  if (!mailOn(env)) return line('E-mails automatiques', false, 'Les secrets SMTP_USER (adresse Gmail) et SMTP_PASSWORD (mot de passe d’application) sont absents.');
+  try {
+    await send(env, []);
+    return line('E-mails automatiques', true, `Gmail accepte la connexion de ${env.SMTP_USER.trim()}.`);
+  } catch (e) {
+    return line('E-mails automatiques', false, e.code === 535 ? 'Gmail refuse le mot de passe : SMTP_PASSWORD doit être un « mot de passe d’application » de cette adresse.' : e.message);
+  }
+}
+
 export async function check(env) {
   const hook = env.STRIPE_WEBHOOK_SECRET?.trim();
   const missing = LABEL_SECRETS.filter((k) => !env[k]);
   return [
     await card(env),
+    await email(env),
     line('Confirmation des paiements', !!hook?.startsWith('whsec_'), !hook ? 'Le secret STRIPE_WEBHOOK_SECRET est absent.' : hook.startsWith('whsec_') ? 'Secret présent.' : 'STRIPE_WEBHOOK_SECRET doit commencer par whsec_.'),
     ...(await checkSearch(env)),
     line('Bordereaux Mondial Relay', labelsOn(env), missing.length ? `Secrets manquants : ${missing.join(', ')}.` : 'Tous les secrets sont présents.'),

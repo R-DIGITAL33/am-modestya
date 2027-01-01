@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GIFT_CENTS, canAdd } from './cart.js';
 import { euros, stockText } from './data.js';
+import { HeartIcon } from './Icons.jsx';
 
 export function AddButton({ product, cart, onAdd }) {
   const [done, setDone] = useState(false);
@@ -42,14 +43,54 @@ export function Swatches({ rugs, value, onChange }) {
   );
 }
 
-export function BuyActions({ product, cart, onAdd, onBuy }) {
+export function Heart({ id, name, favs }) {
+  const on = favs.has(id);
+  return (
+    <button type="button" className="heart" aria-pressed={on} aria-label={on ? `Retirer ${name} des favoris` : `Ajouter ${name} aux favoris`} onClick={() => favs.toggle(id)}>
+      <HeartIcon />
+    </button>
+  );
+}
+
+// Article épuisé : un seul e-mail à son retour.
+export function Restock({ id }) {
+  const [email, setEmail] = useState('');
+  const [state, setState] = useState(null);
+  const send = async (e) => {
+    e.preventDefault();
+    setState({ busy: true });
+    try {
+      const r = await fetch('/api/alerts', { method: 'POST', body: JSON.stringify({ id, email }) });
+      if (!r.ok) throw new Error((await r.json()).error);
+      setState({ done: true });
+    } catch (err) {
+      setState({ error: err.message || 'Réessayez dans un instant.' });
+    }
+  };
+  if (state?.done) return <p className="restock" role="status"><b>C’est noté.</b> Un e-mail vous préviendra dès son retour.</p>;
+  return (
+    <form className="restock" onSubmit={send}>
+      <p><b>Prévenez-moi à son retour</b></p>
+      <div>
+        <input type="email" required autoComplete="email" placeholder="Votre e-mail" aria-label="Votre e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <button className="btn" disabled={state?.busy}>Me prévenir</button>
+      </div>
+      {state?.error && <p role="alert">{state.error}</p>}
+      <small>Un seul message, puis votre adresse est retirée de cette liste.</small>
+    </form>
+  );
+}
+
+export function BuyActions({ product, cart, mail, onAdd, onBuy }) {
   return (
     <>
       <p className="price"><span>{product ? euros(product.price_cents) : '29 €'}</span><em>{stockText(product)}</em></p>
-      <div className="actions">
-        <button className="btn" disabled={!product || !canAdd(cart, product)} onClick={onBuy}>Acheter maintenant</button>
-        <AddButton product={product} cart={cart} onAdd={onAdd} />
-      </div>
+      {mail && product?.stock === 0 ? <Restock key={product.id} id={product.id} /> : (
+        <div className="actions">
+          <button className="btn" disabled={!product || !canAdd(cart, product)} onClick={onBuy}>Acheter maintenant</button>
+          <AddButton product={product} cart={cart} onAdd={onAdd} />
+        </div>
+      )}
     </>
   );
 }

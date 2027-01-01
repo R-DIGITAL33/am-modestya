@@ -6,6 +6,8 @@ import { liveCount } from './events.js';
 import { TAKEN, parisNow } from './slots.js';
 import { release } from './checkout.js';
 import { check } from './check.js';
+import { later } from './mail.js';
+import { orderMail, restockMails } from './emails.js';
 
 const SOLD = "('paid', 'shipped', 'completed')"; // les espèces comptent une fois encaissées
 const bad = (error, status = 400) => Response.json({ error }, { status });
@@ -49,12 +51,27 @@ async function clients(env) {
 
 const digest = (v) => createHash('sha256').update(v).digest();
 
-export async function admin(request, env) {
+// Photos reçues de l'appli, déjà réduites : JPEG seulement, 4 au plus.
+function readPhotos(list) {
+  if (!Array.isArray(list) || list.length < 1 || list.length > 4) return null;
+  const photos = list.map((p) => (typeof p === 'string' && p.length <= 900_000 ? p.match(/^data:image\/jpeg;base64,(\/9j\/[A-Za-z0-9+/]+={0,2})$/)?.[1] : null));
+  return photos.every(Boolean) ? photos.map((data) => ({ id: crypto.randomUUID(), data })) : null;
+}
+const savePhotos = (env, photos) => photos.map((p) => env.DB.prepare('INSERT INTO images (id, data) VALUES (?1, ?2)').bind(p.id, p.data));
+const dropPhotos = (env, json) => JSON.parse(json).map((id) => env.DB.prepare('DELETE FROM images WHERE id = ?1').bind(id));
+function readText(body) {
+  const name = String(body.name ?? '').trim().replace(/\s+/g, ' ');
+  const description = String(body.description ?? '').trim().slice(0, 1500);
+  return name.length >= 2 && name.length <= 60 ? { name, description } : null;
+}
+
+export async function admin(request, env, ctx) {
   const given = (request.headers.get('authorization') ?? '').replace(/^Bearer /, '');
   if (!env.ADMIN_PASSWORD) return Response.json({ error: 'Ajoutez le secret ADMIN_PASSWORD dans Cloudflare.' }, { status: 503 });
   if (!timingSafeEqual(digest(given), digest(env.ADMIN_PASSWORD))) return Response.json({ error: 'Mot de passe incorrect.' }, { status: 401 });
 
-  const route = `${request.method} ${new URL(request.url).pathname}`;
+  const { origin, pathname } = new URL(request.url);
+  const route = `${request.method} ${pathname}`;
   if (route === 'GET /api/admin/orders') {
     // Les commandes PayPal en attente sont visibles ; les paiements par carte non terminés ne le sont pas.
     const filter = "o.status != 'cancelled' AND (o.status != 'reserved' OR o.paypal = 1)";
@@ -76,8 +93,11 @@ export async function admin(request, env) {
   }
   if (route === 'GET /api/admin/stats') return Response.json(await stats(env));
   if (route === 'GET /api/admin/products') {
-    const { results } = await env.DB.prepare('SELECT id, product, name, price_cents, stock, weight_grams, active FROM variants ORDER BY rowid').all();
-    return Response.json(results);
+    const { results } = await env.DB.prepare(
+      `SELECT id, product, name, price_cents, stock, weight_grams, active, description, images,
+              (SELECT COUNT(*) FROM alerts a WHERE a.variant_id = variants.id) AS waiting FROM variants WHERE deleted = 0 ORDER BY rowid`
+    ).all();
+    return Response.json(results.map((p) => ({ ...p, images: JSON.parse(p.images) })));
   }
   if (route === 'GET /api/admin/slots') {
     const { results } = await env.DB.prepare(`SELECT id, starts_at, capacity, ${TAKEN} AS taken FROM slots WHERE open = 1 AND starts_at > ?1 ORDER BY starts_at`)
@@ -96,7 +116,49 @@ export async function admin(request, env) {
     const row = await env.DB.prepare('UPDATE variants SET stock = ?2, price_cents = ?3, weight_grams = ?4, active = ?5 WHERE id = ?1 AND stock = ?6 RETURNING id')
       .bind(id, stock, price_cents, weight_grams, active ? 1 : 0, was)
       .first();
-    return row ? Response.json({ ok: true }) : bad('Le stock a changé entre-temps. Vérifiez-le puis enregistrez à nouveau.', 409);
+    if (!row) return bad('Le stock a changé entre-temps. Vérifiez-le puis enregistrez à nouveau.', 409);
+    await later(ctx, restockMails(env, origin));
+    return Response.json({ ok: true });
+  }
+  if (route === 'POST /api/admin/product-new') {
+    const text = readText(body);
+    const photos = readPhotos(body.photos);
+    const { stock, price_cents, weight_grams } = body;
+    if (!text) return bad('Donnez un nom de 2 à 60 caractères.');
+    if (!whole(stock, 10000) || !whole(price_cents, 1000000) || price_cents < 50 || !whole(weight_grams, 30000) || weight_grams < 1) return bad('Vérifiez le prix, le stock et le poids.');
+    if (!photos) return bad('Ajoutez de 1 à 4 photos.');
+    await env.DB.batch([
+      ...savePhotos(env, photos),
+      env.DB.prepare("INSERT INTO variants (id, product, name, price_cents, stock, weight_grams, description, images) VALUES (?1, 'autre', ?2, ?3, ?4, ?5, ?6, ?7)")
+        .bind(`p-${crypto.randomUUID().slice(0, 8)}`, text.name, price_cents, stock, weight_grams, text.description, JSON.stringify(photos.map((p) => p.id))),
+    ]);
+    return Response.json({ ok: true });
+  }
+  if (route === 'POST /api/admin/product-details' || route === 'POST /api/admin/product-delete') {
+    const p = await env.DB.prepare("SELECT id, images FROM variants WHERE id = ?1 AND product = 'autre' AND deleted = 0").bind(String(body.id ?? '')).first();
+    if (!p) return bad('Produit introuvable.', 404);
+    if (route.endsWith('delete')) {
+      const sold = await env.DB.prepare('SELECT 1 FROM order_items WHERE variant_id = ?1 LIMIT 1').bind(p.id).first();
+      // Un produit déjà commandé reste dans la base pour l'historique, mais disparaît partout ailleurs.
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM alerts WHERE variant_id = ?1').bind(p.id),
+        ...(sold
+          ? [env.DB.prepare('UPDATE variants SET deleted = 1, active = 0 WHERE id = ?1').bind(p.id)]
+          : [env.DB.prepare('DELETE FROM variants WHERE id = ?1').bind(p.id), ...dropPhotos(env, p.images)]),
+      ]);
+      return Response.json({ ok: true });
+    }
+    const text = readText(body);
+    if (!text) return bad('Donnez un nom de 2 à 60 caractères.');
+    const photos = body.photos ? readPhotos(body.photos) : null;
+    if (body.photos && !photos) return bad('Ajoutez de 1 à 4 photos.');
+    await env.DB.batch([
+      env.DB.prepare('UPDATE variants SET name = ?2, description = ?3 WHERE id = ?1').bind(p.id, text.name, text.description),
+      ...(photos
+        ? [...dropPhotos(env, p.images), ...savePhotos(env, photos), env.DB.prepare('UPDATE variants SET images = ?2 WHERE id = ?1').bind(p.id, JSON.stringify(photos.map((x) => x.id)))]
+        : []),
+    ]);
+    return Response.json({ ok: true });
   }
   if (route === 'POST /api/admin/slot') {
     const { starts_at, capacity } = body;
@@ -142,6 +204,8 @@ export async function admin(request, env) {
       await env.DB.batch([
         env.DB.prepare(`DELETE FROM sessions WHERE customer_id IN (${mine})`).bind(email),
         env.DB.prepare(`UPDATE orders SET customer_id = NULL WHERE customer_id IN (${mine})`).bind(email),
+        env.DB.prepare(`DELETE FROM resets WHERE customer_id IN (${mine})`).bind(email),
+        env.DB.prepare('DELETE FROM alerts WHERE email = ?1').bind(email),
         drop,
         env.DB.prepare('DELETE FROM customers WHERE email = ?1').bind(email),
       ]);
@@ -153,8 +217,9 @@ export async function admin(request, env) {
   if (typeof number !== 'string') return bad('Demande invalide.');
   if (route === 'POST /api/admin/label') await makeLabel(env, number);
   else if (route === 'POST /api/admin/paypal-paid') {
-    await env.DB.prepare("UPDATE orders SET status = 'paid' WHERE number = ?1 AND paypal = 1 AND status = 'reserved'").bind(number).run();
+    const paid = await env.DB.prepare("UPDATE orders SET status = 'paid' WHERE number = ?1 AND paypal = 1 AND status = 'reserved' RETURNING id").bind(number).first();
     await makeLabel(env, number);
+    if (paid) await later(ctx, orderMail(env, number, 'paid', origin));
   } else if (route === 'POST /api/admin/delete') {
     const mine = 'FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.number = ?1';
     await env.DB.batch([
@@ -166,6 +231,7 @@ export async function admin(request, env) {
       env.DB.prepare('DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE number = ?1)').bind(number),
       env.DB.prepare('DELETE FROM orders WHERE number = ?1').bind(number),
     ]);
+    await later(ctx, restockMails(env, origin));
   }
   else if (route === 'POST /api/admin/prepared') {
     await env.DB.prepare("UPDATE orders SET prepared_at = ?2 WHERE number = ?1 AND status IN ('paid', 'to_collect')")
@@ -173,18 +239,21 @@ export async function admin(request, env) {
   } else if (route === 'POST /api/admin/shipped') {
     // Le numéro de suivi saisi à la main sert quand le bordereau a été fait hors du site.
     const tracking = String(body.tracking ?? '').replace(/[^0-9A-Za-z]/g, '').slice(0, 30) || null;
-    await env.DB.prepare("UPDATE orders SET status = 'shipped', tracking_number = COALESCE(tracking_number, ?2) WHERE number = ?1 AND status = 'paid' AND delivery != 'pickup'")
-      .bind(number, tracking).run();
+    const sent = await env.DB.prepare("UPDATE orders SET status = 'shipped', tracking_number = COALESCE(tracking_number, ?2) WHERE number = ?1 AND status = 'paid' AND delivery != 'pickup' RETURNING id")
+      .bind(number, tracking).first();
+    if (sent) await later(ctx, orderMail(env, number, 'shipped', origin));
   } else if (route === 'POST /api/admin/delivered') {
     await env.DB.prepare("UPDATE orders SET status = 'completed' WHERE number = ?1 AND status = 'shipped'").bind(number).run();
   } else if (route === 'POST /api/admin/confirm') {
-    await env.DB.prepare("UPDATE orders SET slot_status = 'confirmed' WHERE number = ?1 AND slot_id IS NOT NULL").bind(number).run();
+    const confirmed = await env.DB.prepare("UPDATE orders SET slot_status = 'confirmed' WHERE number = ?1 AND slot_id IS NOT NULL AND slot_status = 'pending' AND status IN ('paid', 'to_collect') RETURNING id").bind(number).first();
+    if (confirmed) await later(ctx, orderMail(env, number, 'slot', origin));
   } else if (route === 'POST /api/admin/collected') {
     await env.DB.prepare("UPDATE orders SET status = 'completed' WHERE number = ?1 AND delivery = 'pickup' AND status IN ('paid', 'to_collect')").bind(number).run();
   } else if (route === 'POST /api/admin/cancel') {
     const waiting = await env.DB.prepare('SELECT paypal, status FROM orders WHERE number = ?1').bind(number).first();
     // Réservation en espèces ou PayPal jamais reçu : jamais une commande déjà payée.
     await release(env, number, waiting?.paypal && waiting.status === 'reserved' ? 'reserved' : 'to_collect');
+    await later(ctx, restockMails(env, origin));
   } else return bad('Introuvable', 404);
   return Response.json({ ok: true });
 }

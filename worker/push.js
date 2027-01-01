@@ -1,4 +1,6 @@
 // Notifications Web Push. Le détail de la vente est chiffré pour chaque appareil (RFC 8291).
+import { productName } from '../src/cart.js';
+
 const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 const text = (v) => b64(new TextEncoder().encode(JSON.stringify(v)));
 const ALGORITHM = { name: 'ECDSA', namedCurve: 'P-256' };
@@ -61,11 +63,12 @@ export async function saleMessage(env, orderId) {
   const n = (product) => items.filter((i) => i.product === product && i.gift_box !== 2).reduce((sum, i) => sum + i.quantity, 0);
   const rugs = n('tapis');
   const totes = n('tote');
-  const sold = [rugs && `${rugs} tapis`, totes && `${totes} tote bag${totes > 1 ? 's' : ''}`].filter(Boolean).join(' et ');
-  const detail = items.map((i) => `${i.quantity} × ${i.product === 'tapis' ? `Tapis ${i.name.toLowerCase()}` : `Tote bag ${i.name}`}${i.gift_box === 1 ? ' + boîte cadeau' : i.gift_box === 2 ? ' (offert)' : ''}`).join(', ');
+  const others = n('autre');
+  const sold = [rugs && `${rugs} tapis`, totes && `${totes} tote bag${totes > 1 ? 's' : ''}`, others && `${others} article${others > 1 ? 's' : ''}`].filter(Boolean).join(' et ');
+  const detail = items.map((i) => `${i.quantity} × ${productName(i)}${i.gift_box === 1 ? ' + boîte cadeau' : i.gift_box === 2 ? ' (offert)' : ''}`).join(', ');
   const waiting = order.paypal && order.status === 'reserved';
   return {
-    title: waiting ? `PayPal à vérifier : ${order.number} · ${(order.total_cents / 100).toFixed(2).replace('.', ',')} €` : `${sold} vendu${rugs + totes > 1 ? 's' : ''} · ${(order.total_cents / 100).toFixed(2).replace('.', ',')} €`,
+    title: waiting ? `PayPal à vérifier : ${order.number} · ${(order.total_cents / 100).toFixed(2).replace('.', ',')} €` : `${sold} vendu${rugs + totes + others > 1 ? 's' : ''} · ${(order.total_cents / 100).toFixed(2).replace('.', ',')} €`,
     body: [detail, order.customer_name, order.payment === 'cash' && 'à encaisser au retrait'].filter(Boolean).join(' — '),
   };
 }

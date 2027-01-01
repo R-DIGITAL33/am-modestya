@@ -95,6 +95,153 @@ function useLoad(call, path) {
   return [data, load, error];
 }
 
+// Réduit une photo du téléphone avant envoi (1200 px au plus, JPEG).
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const draw = canvas.getContext('2d');
+    draw.fillStyle = '#fff'; // fond des images transparentes
+    draw.fillRect(0, 0, canvas.width, canvas.height);
+    draw.drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.82, 0.65, 0.45]) {
+      const data = canvas.toDataURL('image/jpeg', quality);
+      if (data.length < 850_000) return data;
+    }
+    throw new Error('Photo trop lourde.');
+  } catch {
+    throw new Error(`La photo « ${file.name} » ne peut pas être lue. Choisissez une photo JPG ou PNG.`);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function Photos({ required, files, onChange }) {
+  return (
+    <label className="photos">
+      Photos (1 à 4, la première sert de vignette)
+      <input type="file" accept="image/*" multiple required={required} onChange={(e) => onChange([...e.target.files])} />
+      {files.length > 4 && <small role="alert">Seules les 4 premières seront envoyées.</small>}
+    </label>
+  );
+}
+
+const EMPTY = { name: '', description: '', price: '', stock: '', weight: '' };
+
+function NewProduct({ call, reload }) {
+  const [form, setForm] = useState(EMPTY);
+  const [files, setFiles] = useState([]);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const input = (key, name, props) => (
+    <label>
+      {name}
+      <input required {...props} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+    </label>
+  );
+  const save = async (e) => {
+    e.preventDefault();
+    const target = e.target;
+    setBusy(true);
+    setMessage('Envoi des photos…');
+    try {
+      const photos = await Promise.all(files.slice(0, 4).map(shrink));
+      await call('product-new', {
+        name: form.name, description: form.description, photos,
+        price_cents: Math.round(Number(form.price) * 100), stock: Number(form.stock), weight_grams: Number(form.weight),
+      });
+      setForm(EMPTY);
+      setFiles([]);
+      target.reset();
+      setMessage('Produit ajouté : il est en ligne dans le catalogue.');
+      reload();
+    } catch (err) {
+      setMessage(err.message);
+    }
+    setBusy(false);
+  };
+  return (
+    <details className="newproduct">
+      <summary>Ajouter un produit</summary>
+      <form onSubmit={save}>
+        {input('name', 'Nom', { maxLength: 60, minLength: 2 })}
+        <label>
+          Description
+          <textarea rows="4" maxLength="1500" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </label>
+        <div className="fields">
+          {input('price', 'Prix (€)', { type: 'number', min: '0.5', step: '0.01', inputMode: 'decimal' })}
+          {input('stock', 'Stock', { type: 'number', min: '0', step: 1, inputMode: 'numeric' })}
+          {input('weight', 'Poids (g)', { type: 'number', min: '1', step: 1, inputMode: 'numeric' })}
+        </div>
+        <Photos required files={files} onChange={setFiles} />
+        <button className="btn" disabled={busy}>Mettre en vente</button>
+        {message && <p role="status">{message}</p>}
+      </form>
+    </details>
+  );
+}
+
+// Nom, description et photos d'un produit ajouté, et sa suppression.
+function Details({ product, call, reload }) {
+  const [form, setForm] = useState({ name: product.name, description: product.description });
+  const [files, setFiles] = useState([]);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    const target = e.target;
+    setBusy(true);
+    setMessage('Enregistrement…');
+    try {
+      const photos = files.length ? await Promise.all(files.slice(0, 4).map(shrink)) : undefined;
+      await call('product-details', { id: product.id, ...form, photos });
+      setFiles([]);
+      target.reset();
+      setMessage('Enregistré');
+      reload();
+    } catch (err) {
+      setMessage(err.message);
+    }
+    setBusy(false);
+  };
+  const remove = async () => {
+    setAsking(false);
+    try {
+      await call('product-delete', { id: product.id });
+      reload();
+    } catch (err) {
+      setMessage(err.message);
+    }
+  };
+  return (
+    <details>
+      <summary>Nom, description et photos</summary>
+      <form onSubmit={save}>
+        <label>Nom<input required minLength="2" maxLength="60" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+        <label>Description<textarea rows="4" maxLength="1500" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+        <div className="minis">{product.images.map((id) => <img key={id} src={`/api/image/${id}`} alt="" />)}</div>
+        <Photos files={files} onChange={setFiles} />
+        <button className="btn" disabled={busy}>Enregistrer</button>
+        {message && <p role="status">{message}</p>}
+      </form>
+      <button type="button" className="link danger" onClick={() => setAsking(true)}>Supprimer ce produit</button>
+      {asking && (
+        <ConfirmDialog title={`Supprimer « ${product.name} » ?`} onCancel={() => setAsking(false)} onConfirm={remove}>
+          <p>Il disparaît du site et de la liste du stock. Les commandes déjà passées restent.</p>
+        </ConfirmDialog>
+      )}
+    </details>
+  );
+}
+
 function Product({ product, call, reload }) {
   const [form, setForm] = useState({ stock: product.stock, price: product.price_cents / 100, weight: product.weight_grams, active: !!product.active });
   const [message, setMessage] = useState('');
@@ -127,6 +274,7 @@ function Product({ product, call, reload }) {
       <form onSubmit={save}>
         <h2>{label(product)}</h2>
         {product.stock <= 5 && <p><b>{product.stock === 0 ? 'Épuisé' : 'Stock bas'}</b></p>}
+        {product.waiting > 0 && <p>{product.waiting} {product.waiting > 1 ? 'personnes attendent' : 'personne attend'} son retour en stock.</p>}
         <div className="fields">
           {number('stock', 'Stock', { step: 1 })}
           {number('price', 'Prix (€)', { step: '0.01' })}
@@ -138,6 +286,7 @@ function Product({ product, call, reload }) {
           <span role="status">{message}</span>
         </div>
       </form>
+      {product.product === 'autre' && <Details product={product} call={call} reload={reload} />}
     </article>
   );
 }
@@ -145,7 +294,12 @@ function Product({ product, call, reload }) {
 export function StockTab({ call }) {
   const [products, reload, error] = useLoad(call, 'products');
   if (!products) return <p role="status">{error || 'Chargement…'}</p>;
-  return products.map((p) => <Product key={p.id} product={p} call={call} reload={reload} />);
+  return (
+    <>
+      <NewProduct call={call} reload={reload} />
+      {products.map((p) => <Product key={p.id} product={p} call={call} reload={reload} />)}
+    </>
+  );
 }
 
 export function SlotsTab({ call }) {

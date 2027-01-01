@@ -502,3 +502,40 @@ input { width: 18px; height: 18px; accent-color: var(--prune); }
 .suggest button b { font-weight: 500; display: block; }
 .settings { text-align: center; margin: 32px 0 12px; }
 .settings p { text-align: left; overflow-wrap: anywhere; }
+
+/* Favoris */
+.icons { gap: 0; }
+@media (max-width: 380px) { header { gap: 6px; } .icons a { width: 42px; height: 42px; } }
+.shot { position: relative; }
+.show { position: relative; }
+.heart { position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: rgba(251, 250, 247, .9); border: 1px solid var(--line); border-radius: 50%; color: var(--prune); }
+.heart[aria-pressed="true"] { color: var(--berry); }
+.heart[aria-pressed="true"] svg { fill: var(--berry); animation: pop .4s; }
+.note { margin-top: 32px; }
+
+/* Fiche produit */
+.facts p { margin: 0 0 12px; }
+.facts dl { margin: 16px 0 0; }
+.facts dl div { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.facts dt { font-weight: 500; }
+.facts dd { margin: 0; }
+.card details .facts { padding-bottom: 16px; font-size: 15px; }
+.card .desc { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.sheet h2 { text-align: center; }
+.grid > .card { min-width: 0; }
+
+/* Retour en stock */
+.restock { display: grid; gap: 8px; margin: 0; }
+.restock p { margin: 0; }
+.restock > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.restock input { flex: 1 1 180px; width: auto; min-width: 0; height: 52px; padding: 0 14px; font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+
+/* Admin : ajouter et modifier un produit */
+.orders form label:not(.check):not(.fields label) { display: grid; gap: 4px; padding: 0; border: 0; font-size: 14px; }
+.newproduct { margin-bottom: 20px; padding: 0 16px; background: #fff; border: 1px solid var(--line); }
+.newproduct form, .orders article details form { display: grid; gap: 12px; padding-bottom: 16px; }
+.orders textarea, .orders .newproduct input:not([type="checkbox"]), .orders article details input { width: 100%; max-width: none; margin: 0; padding: 12px; font: inherit; font-size: 16px; color: inherit; border: 1px solid var(--line); background: #fff; }
+.orders article details { margin-top: 12px; border: 0; }
+.orders article details summary { font-size: 15px; padding: 12px 0; }
+.minis { display: flex; gap: 8px; }
+.minis img { width: 60px; height: 72px; object-fit: cover; border-radius: 8px; }
