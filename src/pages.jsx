@@ -4,7 +4,6 @@ import { RUGS, euros, stockText } from './data.js';
 import { Rug3D } from './Rug3D.jsx';
 import { GiftBox3D } from './GiftBox3D.jsx';
 import { Gallery } from './Gallery.jsx';
-import { Zoom } from './Zoom.jsx';
 import { ToteView } from './ToteView.jsx';
 import { AddButton, BuyActions, GiftToggle, Swatches } from './Buy.jsx';
 import { canAdd } from './cart.js';
@@ -13,7 +12,6 @@ import { Link } from './router.jsx';
 export function Home({ shop }) {
   const { find, cart, add, buy, color, setColor } = shop;
   const [gift, setGift] = useState(false);
-  const [shot, setShot] = useState(false);
   // Un article masqué dans l'appli admin disparaît du site.
   const rugs = shop.loaded ? RUGS.filter((r) => find(r.id)) : RUGS;
   const look = rugs.find((r) => r.id === color) ?? rugs[0] ?? RUGS[0];
@@ -37,8 +35,6 @@ export function Home({ shop }) {
           <Swatches rugs={rugs} value={look.id} onChange={setColor} />
           <BuyActions product={rug} cart={cart} onAdd={() => add(rug, gift)} onBuy={() => buy(rug, gift)} />
           <GiftToggle on={gift} onChange={toggleGift} rug={look} />
-          {gift && look.box && <button type="button" className="link" onClick={() => setShot(true)}>Voir la photo de la boîte</button>}
-          {shot && <Zoom photos={[look.box]} start={0} onClose={() => setShot(false)} />}
         </div>
       </section>
 
@@ -84,7 +80,7 @@ export function Catalogue({ shop }) {
     <section className="page">
       <h1>Catalogue</h1>
       <div className="grid">
-        {RUGS.filter((r) => !shop.loaded || shop.find(r.id)).map((r) => <Card key={r.id} id={r.id} shop={shop} title={`Tapis ${r.name.toLowerCase()}`} rug={r} />)}
+        {RUGS.filter((r) => !shop.loaded || shop.find(r.id)).map((r) => <Card key={r.id} id={r.id} shop={shop} title={`Tapis de prière floral ${r.name.toLowerCase()}`} rug={r} />)}
         {(!shop.loaded || shop.find('tote')) && <Card id="tote" shop={shop} title="Tote bag Pray about it" />}
       </div>
     </section>

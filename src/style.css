@@ -140,6 +140,7 @@ nav a:hover, nav a[aria-current] { background-size: 100% 1px; }
   box-shadow: inset 0 0 0 1px var(--line); transition: transform .35s; }
 .gift[aria-checked="true"] .boxicon { transform: rotate(-6deg) scale(1.08); }
 .gift b { display: block; font-weight: 500; font-size: 15px; }
+.gift small { display: block; font-size: 13px; }
 .gift i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--prune); font-style: normal; transition: background .25s; }
 .gift i::after { content: '+'; font-size: 18px; line-height: 1; }
 .gift[aria-checked="true"] { border-color: var(--berry); box-shadow: 0 0 0 1px var(--berry); }

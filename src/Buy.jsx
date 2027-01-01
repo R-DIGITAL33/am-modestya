@@ -23,7 +23,7 @@ export function GiftToggle({ on, onChange, rug }) {
       {rug.box
         ? <img src={rug.box[0]} alt="" />
         : <em className="boxicon" style={{ '--ribbon': rug.ribbon }} aria-hidden="true" />}
-      <span><b>Offrir dans sa boîte cadeau</b>+ {euros(GIFT_CENTS)}, avec son ruban assorti</span>
+      <span><b>Offrir dans sa boîte cadeau</b>+ {euros(GIFT_CENTS)}, avec son ruban assorti<small>Boîte de 30 × 30 × 10 cm</small></span>
       <i aria-hidden="true" />
     </button>
   );
