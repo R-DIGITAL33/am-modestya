@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { euros } from './data.js';
-import { ClientsTab, StockTab, StatsTab, SlotsTab, Settings, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
+import { ClientsTab, ConfirmDialog, StockTab, StatsTab, SlotsTab, Settings, Alerts, chaChing, unlockSound } from './AdminTabs.jsx';
 import { slotText } from './data.js';
 
 // La connexion reste enregistrée sur l'appareil jusqu'à « Se déconnecter ».
@@ -16,8 +16,10 @@ const store = (v) => {
 
 const itemName = (i) => `${i.quantity} × ${i.product === 'tapis' ? 'Tapis' : 'Tote bag'} ${i.name}${i.gift_box === 1 ? ' (boîte cadeau)' : i.gift_box === 2 ? ' (offert)' : ''}`;
 const open = (o) => o.status === 'paid' || o.status === 'to_collect';
+const waiting = (o) => !!o.paypal && o.status === 'reserved';
 const FILTERS = [
   ['all', 'Toutes', () => true],
+  ['paypal', 'PayPal à vérifier', waiting],
   ['todo', 'À préparer', (o) => open(o) && !o.prepared_at],
   ['nolabel', 'Sans bordereau', (o) => o.status === 'paid' && o.delivery !== 'pickup' && !o.label_url && !o.tracking_number],
   ['ready', 'Préparées', (o) => open(o) && !!o.prepared_at],
@@ -26,6 +28,7 @@ const FILTERS = [
 ];
 // Où en est la commande, en un mot.
 const step = (o) => {
+  if (waiting(o)) return 'En attente du paiement PayPal';
   if (o.status === 'completed') return o.delivery === 'pickup' ? 'Remise' : 'Livrée';
   if (o.status === 'shipped') return 'Expédiée';
   if (o.prepared_at) return 'Préparée';
@@ -43,6 +46,8 @@ export function Admin() {
   const newest = useRef(null);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [doomed, setDoomed] = useState(null);
+  const [restock, setRestock] = useState(true);
 
   const call = useCallback(
     async (path, body) => {
@@ -168,6 +173,12 @@ export function Admin() {
           {o.tracking_number && <p>Suivi Mondial Relay : {o.tracking_number}</p>}
           {o.label_error && <p role="alert">Bordereau non créé : {o.label_error}</p>}
           <div className="actions">
+            {waiting(o) && (
+              <>
+                <button className="btn" disabled={busy === o.number} onClick={() => confirm(`Avez-vous bien reçu ${euros(o.total_cents)} sur PayPal avec le numéro ${o.number} ?`) && act('paypal-paid', o.number)}>Paiement PayPal reçu</button>
+                <button className="link" disabled={busy === o.number} onClick={() => confirm('Pas de paiement : annuler la commande et remettre les articles en stock ?') && act('cancel', o.number)}>Annuler</button>
+              </>
+            )}
             {open(o) && (
               <button className={o.prepared_at ? 'link' : 'btn'} disabled={busy === o.number} onClick={() => act('prepared', o.number, { done: !o.prepared_at })}>
                 {o.prepared_at ? 'Remettre à préparer' : 'Marquer préparée'}
@@ -195,10 +206,18 @@ export function Admin() {
             {o.status === 'to_collect' && (
               <button className="link" disabled={busy === o.number} onClick={() => confirm('Annuler cette réservation et remettre les articles en stock ?') && act('cancel', o.number)}>Annuler</button>
             )}
+            <button className="link danger" disabled={busy === o.number} onClick={() => { setRestock(!['shipped', 'completed'].includes(o.status)); setDoomed(o); }}>Supprimer</button>
           </div>
         </article>
       ))}
         </>
+      )}
+      {doomed && (
+        <ConfirmDialog title={`Supprimer la commande ${doomed.number} ?`} onCancel={() => setDoomed(null)} onConfirm={() => { act('delete', doomed.number, { restock }); setDoomed(null); }}>
+          <p>{doomed.customer_name || doomed.email}, {euros(doomed.total_cents)} : {doomed.items.map(itemName).join(', ')}</p>
+          <p>La suppression est définitive.{['paid', 'shipped', 'completed'].includes(doomed.status) && ' Cette commande est payée : le client n’est pas remboursé automatiquement, et une vente réelle doit rester dans votre comptabilité.'}</p>
+          <label className="check"><input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} />Remettre les articles en stock</label>
+        </ConfirmDialog>
       )}
       <Settings call={call} />
       <p className="center"><button type="button" className="link" onClick={logout}>Se déconnecter</button></p>

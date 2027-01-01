@@ -43,7 +43,7 @@ async function clients(env) {
   ).all();
   return results.map(({ profile, ...c }) => {
     const p = JSON.parse(profile ?? '{}');
-    return { ...c, name: c.name ?? ([p.first, p.last].filter(Boolean).join(' ') || null), phone: c.phone ?? p.phone ?? null };
+    return { ...c, name: c.name ?? ([p.first, p.last].filter(Boolean).join(' ') || null), phone: c.phone ?? p.phone ?? null, birth: p.birth ?? null };
   });
 }
 
@@ -56,7 +56,8 @@ export async function admin(request, env) {
 
   const route = `${request.method} ${new URL(request.url).pathname}`;
   if (route === 'GET /api/admin/orders') {
-    const filter = "o.status NOT IN ('reserved', 'cancelled')";
+    // Les commandes PayPal en attente sont visibles ; les paiements par carte non terminés ne le sont pas.
+    const filter = "o.status != 'cancelled' AND (o.status != 'reserved' OR o.paypal = 1)";
     const { results: orders } = await env.DB.prepare(`SELECT o.*, s.starts_at FROM orders o LEFT JOIN slots s ON s.id = o.slot_id WHERE ${filter} ORDER BY o.id DESC LIMIT 300`).all();
     const { results: items } = await env.DB.prepare(
       `SELECT i.order_id, i.quantity, i.gift_box, v.product, v.name FROM order_items i JOIN variants v ON v.id = i.variant_id
@@ -113,9 +114,41 @@ export async function admin(request, env) {
   }
   if (route === 'POST /api/admin/test-push') return Response.json({ sent: await notifySale(env, { title: '1 tapis vendu · 34,99 €', body: 'Exemple : 1 × Tapis rose' }) });
 
+  if (route === 'POST /api/admin/client-delete') {
+    const email = String(body.email ?? '').toLowerCase();
+    if (!email || !['newsletter', 'account'].includes(body.what)) return bad('Demande invalide.');
+    const drop = env.DB.prepare('DELETE FROM subscribers WHERE email = ?1').bind(email);
+    if (body.what === 'newsletter') await drop.run();
+    else {
+      const mine = 'SELECT id FROM customers WHERE email = ?1';
+      await env.DB.batch([
+        env.DB.prepare(`DELETE FROM sessions WHERE customer_id IN (${mine})`).bind(email),
+        env.DB.prepare(`UPDATE orders SET customer_id = NULL WHERE customer_id IN (${mine})`).bind(email),
+        drop,
+        env.DB.prepare('DELETE FROM customers WHERE email = ?1').bind(email),
+      ]);
+    }
+    return Response.json({ ok: true });
+  }
+
   const { number } = body;
   if (typeof number !== 'string') return bad('Demande invalide.');
   if (route === 'POST /api/admin/label') await makeLabel(env, number);
+  else if (route === 'POST /api/admin/paypal-paid') {
+    await env.DB.prepare("UPDATE orders SET status = 'paid' WHERE number = ?1 AND paypal = 1 AND status = 'reserved'").bind(number).run();
+    await makeLabel(env, number);
+  } else if (route === 'POST /api/admin/delete') {
+    const mine = 'FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.number = ?1';
+    await env.DB.batch([
+      // Une commande déjà annulée a déjà rendu son stock.
+      ...(body.restock === true
+        ? [env.DB.prepare(`UPDATE variants SET stock = stock + (SELECT SUM(i.quantity) ${mine} AND o.status != 'cancelled' AND i.variant_id = variants.id)
+             WHERE id IN (SELECT i.variant_id ${mine} AND o.status != 'cancelled')`).bind(number)]
+        : []),
+      env.DB.prepare('DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE number = ?1)').bind(number),
+      env.DB.prepare('DELETE FROM orders WHERE number = ?1').bind(number),
+    ]);
+  }
   else if (route === 'POST /api/admin/prepared') {
     await env.DB.prepare("UPDATE orders SET prepared_at = ?2 WHERE number = ?1 AND status IN ('paid', 'to_collect')")
       .bind(number, body.done === false ? null : new Date().toISOString()).run();
@@ -131,7 +164,9 @@ export async function admin(request, env) {
   } else if (route === 'POST /api/admin/collected') {
     await env.DB.prepare("UPDATE orders SET status = 'completed' WHERE number = ?1 AND delivery = 'pickup' AND status IN ('paid', 'to_collect')").bind(number).run();
   } else if (route === 'POST /api/admin/cancel') {
-    await release(env, number, 'to_collect'); // jamais une commande déjà payée par carte
+    const waiting = await env.DB.prepare('SELECT paypal, status FROM orders WHERE number = ?1').bind(number).first();
+    // Réservation en espèces ou PayPal jamais reçu : jamais une commande déjà payée.
+    await release(env, number, waiting?.paypal && waiting.status === 'reserved' ? 'reserved' : 'to_collect');
   } else return bad('Introuvable', 404);
   return Response.json({ ok: true });
 }

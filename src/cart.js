@@ -1,5 +1,5 @@
 export const GIFT_CENTS = 400;
-export const GIFT_GRAMS = 400;
+export const GIFT_GRAMS = 180; // un tapis pèse 780 g, 960 g avec sa boîte
 export const FREE_TOTE_FROM = 8500; // un tote bag offert dès ce montant d'articles
 export const PROMOS = { BIENVENUE: 5 }; // code : pourcentage de remise sur les articles, une fois par cliente
 export const promoPrice = (unit, code) => Math.round((unit * (100 - (PROMOS[code] ?? 0))) / 100);

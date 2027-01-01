@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/cormorant-garamond/400.css';
 import '@fontsource/cormorant-garamond/500.css';
@@ -9,12 +9,13 @@ import { add, fitToStock } from './cart.js';
 import { CartPage } from './CartPage.jsx';
 import { Admin } from './Admin.jsx';
 import { Account } from './Account.jsx';
+import { CartIcon, UserIcon } from './Icons.jsx';
 import { CookieBanner, Welcome, useConsent } from './Popups.jsx';
 import { Home, Catalogue, About, Faq, Thanks } from './pages.jsx';
 import { Link, go, usePath } from './router.jsx';
 import './style.css';
 
-const PAGES = [['/', 'Accueil'], ['/catalogue', 'Catalogue'], ['/qui-sommes-nous', 'Qui sommes-nous'], ['/faq', 'FAQ'], ['/compte', 'Mon compte']];
+const PAGES = [['/', 'Accueil'], ['/catalogue', 'Catalogue'], ['/qui-sommes-nous', 'Qui sommes-nous'], ['/faq', 'FAQ']];
 
 // Panier gardé sur l'appareil.
 function useSaved(key) {
@@ -123,11 +124,18 @@ function App() {
 
   useEffect(() => {
     if (path === '/merci') setCart([]);
-    document.title = `${PAGES.find(([p]) => p === path)?.[1] ?? (path === '/panier' ? 'Panier' : 'Commande')} - AM Modestya`;
+    document.title = `${PAGES.find(([p]) => p === path)?.[1] ?? { '/panier': 'Panier', '/compte': 'Mon compte' }[path] ?? 'Commande'} - AM Modestya`;
   }, [path, setCart]);
 
   const find = (id) => products.find((p) => p.id === id);
   const count = cart.reduce((n, l) => n + l.qty, 0);
+  // Le chariot bouge à chaque article ajouté (pas au chargement ni au retrait).
+  const [bumps, setBumps] = useState(0);
+  const before = useRef(count);
+  useEffect(() => {
+    if (count > before.current) setBumps((n) => n + 1);
+    before.current = count;
+  }, [count]);
   const shop = {
     find,
     cart,
@@ -152,7 +160,7 @@ function App() {
     '/qui-sommes-nous': <About />,
     '/faq': <Faq shop={shop} />,
     '/panier': <CartPage cart={cart} setCart={setCart} find={find} products={products} config={config} />,
-    '/merci': <Thanks number={params.get('commande')} cash={params.has('especes')} />,
+    '/merci': <Thanks number={params.get('commande')} cash={params.has('especes')} paypal={config.paypal} cents={Number(params.get('paypal'))} />,
     '/compte': <Account />,
     '/admin': <Admin />,
   }[path] ?? <Home shop={shop} />;
@@ -166,9 +174,16 @@ function App() {
             <Link key={to} to={to} aria-current={to === path ? 'page' : undefined} onClick={() => setMenu(false)}>{name}</Link>
           ))}
         </nav>
-        <Link className="cartbtn" to="/panier" onClick={() => setMenu(false)} aria-current={path === '/panier' ? 'page' : undefined} aria-label={`Panier, ${count} article${count > 1 ? 's' : ''}`}>
-          Panier <i key={count}>{count}</i>
-        </Link>
+        <div className="icons">
+          <Link to="/compte" onClick={() => setMenu(false)} aria-current={path === '/compte' ? 'page' : undefined} aria-label="Mon compte"><UserIcon /></Link>
+          <Link to="/panier" onClick={() => setMenu(false)} aria-current={path === '/panier' ? 'page' : undefined} aria-label={`Panier, ${count} article${count > 1 ? 's' : ''}`}>
+            <span key={bumps} className={bumps ? 'trolley bump' : 'trolley'}>
+              <CartIcon />
+              {count > 0 && <i>{count}</i>}
+              {bumps > 0 && <em aria-hidden="true">+1</em>}
+            </span>
+          </Link>
+        </div>
         <button className="burger" aria-expanded={menu} aria-controls="menu" aria-label="Menu" onClick={() => setMenu(!menu)}><span /></button>
       </header>
 

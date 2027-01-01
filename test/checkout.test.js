@@ -8,7 +8,7 @@ import worker from '../worker/index.js';
 // Imite D1 avec SQLite en mémoire, à partir des vraies migrations.
 function d1() {
   const db = new DatabaseSync(':memory:');
-  for (const f of ['0001_init', '0002_telephone', '0003_poids', '0004_livraison', '0005_admin', '0006_direct', '0007_clients']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  for (const f of ['0001_init', '0002_telephone', '0003_poids', '0004_livraison', '0005_admin', '0006_direct', '0007_clients', '0008_paypal_poids']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const prepare = (sql, args = []) => ({
     bind: (...a) => prepare(sql, a),
     all: async () => ({ results: db.prepare(sql).all(...args) }),
@@ -61,7 +61,7 @@ test('réserve le stock et calcule les prix côté serveur', async () => {
   assert.match(answer.number, /^AM-/); // le site s'en sert pour libérer un paiement abandonné
   assert.equal(stock(env, 'tapis-bleu'), 6);
   assert.equal(order(env).total_cents, 2 * 3300 + 690);
-  assert.equal(order(env).weight_grams, 2 * 1300 + 100);
+  assert.equal(order(env).weight_grams, 2 * 960 + 100);
   assert.equal(sent.get('line_items[0][price_data][unit_amount]'), '3300');
 });
 
@@ -170,4 +170,41 @@ test('espace client : inscription, connexion, et seules ses commandes', async ()
   assert.equal((await call('account/login', { email: 'a@b.fr', password: 'motdepasse1' })).status, 200);
   await call('account/logout', {}, cookie);
   assert.equal((await (await call('account', null, cookie)).json()).customer, null);
+});
+
+test('PayPal : commande en attente, articles réservés, payée seulement par la boutique', async () => {
+  const env = { ...setup(), PAYPAL_ME: 'Boutique', ADMIN_PASSWORD: 'secret-long' };
+  fakeStripe();
+  const r = await worker.fetch(post('/api/checkout', JSON.stringify({ delivery: 'pickup', items: [{ id: 'tote', qty: 2 }], customer, payment: 'paypal' })), env);
+  const { url, number } = await r.json();
+  assert.match(url, /\/merci\?commande=AM-[0-9A-F]{10}&paypal=3200$/);
+  assert.equal(number, undefined); // rien à annuler automatiquement au retour
+  assert.equal(calls, 0); // Stripe n'intervient pas
+  assert.equal(stock(env, 'tote'), 28);
+  assert.equal(order(env).status, 'reserved');
+  const admin = (path, body) => worker.fetch(new Request(`https://boutique.test/api/admin/${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { authorization: 'Bearer secret-long' } }), env);
+  assert.equal((await (await admin('orders')).json()).orders.length, 1);
+  await admin('paypal-paid', { number: order(env).number });
+  assert.equal(order(env).status, 'paid');
+  await admin('cancel', { number: order(env).number });
+  assert.equal(order(env).status, 'paid'); // une commande payée ne s'annule pas par ce bouton
+});
+
+test('profil, e-mail et mot de passe de l’espace client', async () => {
+  const env = setup();
+  const call = (path, body, cookie) => worker.fetch(new Request(`https://boutique.test/api/${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: cookie ? { cookie } : {} }), env);
+  const cookie = (await call('account/signup', { email: 'a@b.fr', password: 'motdepasse1', first: 'Amina', birth: '1995-03-14', newsletter: true })).headers.get('set-cookie').split(';')[0];
+  const me = async (c) => (await (await call('account', null, c)).json()).customer;
+  assert.equal((await me(cookie)).profile.birth, '1995-03-14');
+  assert.equal((await me(cookie)).newsletter, true);
+  await call('account/profile', { first: 'Amina', birth: '3000-01-01', phone: '0600000000', newsletter: false }, cookie);
+  assert.deepEqual((await me(cookie)).profile, { first: 'Amina', phone: '0600000000' });
+  assert.equal((await me(cookie)).newsletter, false);
+  assert.equal((await call('account/email', { email: 'c@d.fr', password: 'faux' }, cookie)).status, 400);
+  await call('account/email', { email: 'c@d.fr', password: 'motdepasse1' }, cookie);
+  assert.equal((await me(cookie)).email, 'c@d.fr');
+  const changed = await call('account/password', { password: 'motdepasse1', next: 'motdepasse2' }, cookie);
+  assert.equal(await me(cookie), null); // l’ancienne session ne vaut plus rien
+  assert.equal((await me(changed.headers.get('set-cookie').split(';')[0])).email, 'c@d.fr');
+  assert.equal((await call('account/login', { email: 'c@d.fr', password: 'motdepasse2' })).status, 200);
 });

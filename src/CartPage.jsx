@@ -162,7 +162,11 @@ export function CartPage({ cart, setCart, find, products, config }) {
   // Cliente connectée : ses coordonnées sont déjà remplies.
   useEffect(() => {
     loadAccount()
-      .then(({ customer: c }) => c && setCustomer((now) => (now.first || now.street ? now : { email: c.email, ...c.profile })))
+      .then(({ customer: c }) => {
+        if (!c) return;
+        const { birth, ...profile } = c.profile;
+        setCustomer((now) => (now.first || now.street ? now : { ...profile, email: c.email }));
+      })
       .catch(() => {});
   }, []);
 
@@ -234,7 +238,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
       setSending(false);
     }
   };
-  // PayPal : le formulaire doit être rempli, Stripe ne redemande pas l'adresse.
+  // PayPal : le formulaire doit être rempli, la commande est enregistrée avant le paiement.
   const payPal = (e) => {
     if (e.currentTarget.form.reportValidity()) order(false, 'paypal');
   };
@@ -333,13 +337,13 @@ export function CartPage({ cart, setCart, find, products, config }) {
             <RelayPicker suggested={customer.postcode ?? ''} grams={grams} chosen={relay} onChoose={setRelay} />
           )}
 
-          {config.payments && !cash && (
+          {(config.payments || config.paypal) && !cash && (
             <div className="express">
               <div className="buttons">
-                <WalletButton disabled={!!promo || shipping === null || needRelay || needSlot || sending} onClick={() => order(true)} />
-                <button type="button" className="paypal" disabled={shipping === null || needRelay || needSlot || sending} onClick={payPal}>PayPal</button>
+                {config.payments && <WalletButton disabled={!!promo || shipping === null || needRelay || needSlot || sending} onClick={() => order(true)} />}
+                {config.paypal && <button type="button" className="paypal" disabled={shipping === null || needRelay || needSlot || sending} onClick={payPal}>PayPal</button>}
               </div>
-              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : promo ? 'Avec un code promo, remplissez vos coordonnées puis payez.' : `Avec ${applePay ? 'Apple' : 'Google'} Pay, vos coordonnées se remplissent toutes seules. Avec PayPal, remplissez-les ci-dessous.`}</small>
+              <small>{needRelay ? 'Choisissez d’abord votre point relais.' : needSlot ? 'Choisissez d’abord votre créneau.' : promo ? 'Avec un code promo, remplissez vos coordonnées puis payez.' : !config.payments ? 'Remplissez vos coordonnées, puis appuyez sur PayPal.' : `Avec ${applePay ? 'Apple' : 'Google'} Pay, vos coordonnées se remplissent toutes seules. Avec PayPal, remplissez-les ci-dessous.`}</small>
               <p>ou remplissez vos coordonnées</p>
             </div>
           )}
@@ -386,7 +390,7 @@ export function CartPage({ cart, setCart, find, products, config }) {
             </button>
           </div>
           {error && <p role="alert">{error}</p>}
-          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Paiement sécurisé par Stripe : carte, Apple Pay, Google Pay ou PayPal.'}</p>
+          <p className="secure">{cash ? 'Vous réglez en espèces au moment du retrait.' : 'Carte, Apple Pay et Google Pay par Stripe. PayPal sur notre compte, avec votre numéro de commande.'}</p>
           <Link className="link" to="/compte">Mon compte et mes commandes</Link>
           <Link className="link" to="/catalogue">Continuer mes achats</Link>
         </div>

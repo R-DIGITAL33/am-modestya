@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { euros, label, slotText } from './data.js';
 
 // Son de caisse « cha-ching », joué quand une vente arrive pendant que l'appli est ouverte.
@@ -245,7 +245,33 @@ export function StatsTab({ call }) {
   );
 }
 
+// Dernière vérification avant une suppression.
+export function ConfirmDialog({ title, children, onCancel, onConfirm }) {
+  const dialog = useRef(null);
+  useEffect(() => { if (!dialog.current.open) dialog.current.showModal(); }, []);
+  return (
+    <dialog className="welcome sure" ref={dialog} onClose={onCancel} aria-label={title}>
+      <h2>{title}</h2>
+      {children}
+      <button type="button" className="btn ghost" onClick={onCancel}>Garder</button>
+      <button type="button" className="btn danger" onClick={onConfirm}>Supprimer définitivement</button>
+    </dialog>
+  );
+}
+
+// « 14 mars », avec le nombre de jours avant le prochain anniversaire.
+const birthday = (birth) => {
+  const [, m, d] = birth.split('-').map(Number);
+  const today = new Date(new Date().toDateString());
+  let next = new Date(today.getFullYear(), m - 1, d);
+  if (next < today) next = new Date(today.getFullYear() + 1, m - 1, d);
+  return { text: next.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }), days: Math.round((next - today) / 86400_000) };
+};
+
 export function ClientsTab({ call }) {
+  const [doomed, setDoomed] = useState(null);
+  const [failed, setFailed] = useState('');
+  const [soon, setSoon] = useState(false);
   const [list, setList] = useState(null);
   const [search, setSearch] = useState('');
   const [copied, setCopied] = useState('');
@@ -261,15 +287,36 @@ export function ClientsTab({ call }) {
       <p>Clientes ayant commandé : {list.filter((c) => c.orders).length}. Inscrites à la newsletter : {news.length}.</p>
       {news.length > 0 && <p><button className="btn" onClick={copy}>Copier les e-mails de la newsletter</button></p>}
       {copied && <p role="status">{copied}</p>}
+      <label className="check"><input type="checkbox" checked={soon} onChange={(e) => setSoon(e.target.checked)} />Seulement les anniversaires des 30 prochains jours</label>
+      {failed && <p role="alert">{failed}</p>}
       <input type="search" aria-label="Chercher une cliente" placeholder="Nom, e-mail, téléphone ou ville" value={search} onChange={(e) => setSearch(e.target.value)} />
-      {list.filter((c) => `${c.name} ${c.email} ${c.phone} ${c.city}`.toLowerCase().includes(q)).map((c) => (
+      {list.filter((c) => `${c.name} ${c.email} ${c.phone} ${c.city}`.toLowerCase().includes(q)).filter((c) => !soon || (c.birth && birthday(c.birth).days <= 30)).map((c) => (
         <article key={c.email}>
           <h2>{c.name || c.email}</h2>
           <p><a href={`mailto:${c.email}`}>{c.email}</a>{c.phone && <>, <a href={`tel:${c.phone}`}>{c.phone}</a></>}</p>
           {c.street ? <p>{c.street}, {c.postcode} {c.city}</p> : c.relay_point && <p>{c.relay_point}</p>}
           <p>{c.orders ? `${c.orders} commande${c.orders > 1 ? 's' : ''}, ${euros(c.cents)}` : 'Pas encore de commande'}{c.account ? ', a un compte' : ''}{c.newsletter ? ', newsletter' : ''}</p>
+          {c.birth && <p>Anniversaire le {birthday(c.birth).text}{birthday(c.birth).days === 0 ? ' : c’est aujourd’hui !' : `, dans ${birthday(c.birth).days} jours`}</p>}
+          <div className="actions">
+            {!!c.newsletter && <button className="link danger" onClick={() => setDoomed({ email: c.email, what: 'newsletter' })}>Retirer de la newsletter</button>}
+            {!!c.account && <button className="link danger" onClick={() => setDoomed({ email: c.email, what: 'account' })}>Supprimer le compte</button>}
+          </div>
         </article>
       ))}
+      {doomed && (
+        <ConfirmDialog
+          title={doomed.what === 'account' ? 'Supprimer ce compte ?' : 'Retirer de la newsletter ?'}
+          onCancel={() => setDoomed(null)}
+          onConfirm={() => {
+            setDoomed(null);
+            setFailed('');
+            call('client-delete', doomed).then(() => call('clients')).then(setList).catch((e) => setFailed(e.message));
+          }}
+        >
+          <p>{doomed.email}</p>
+          <p>{doomed.what === 'account' ? 'Le compte, son profil et son inscription à la newsletter seront effacés. Ses commandes restent dans l’onglet Commandes.' : 'Cette adresse ne sera plus dans la liste de la newsletter.'}</p>
+        </ConfirmDialog>
+      )}
     </>
   );
 }

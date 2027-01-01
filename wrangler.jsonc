@@ -12,7 +12,9 @@
   "vars": {
     "SHIPPING_GRID": "500:419,1000:479,2000:672,3000:713,4000:874,10000:1420,25000:2096",
     "HOME_GRID": "250:499,500:749,1000:949,2000:1099,5000:1639,10000:2499,15000:3149,25000:4299",
-    "PACKAGING_GRAMS": "100"
+    "PACKAGING_GRAMS": "100",
+    // Identifiant PayPal.Me qui reçoit les paiements PayPal.
+    "PAYPAL_ME": "AssiaCharchari"
   },
   "d1_databases": [
     {

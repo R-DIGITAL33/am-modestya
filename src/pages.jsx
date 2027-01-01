@@ -1,3 +1,4 @@
+import { paypalLink } from './paypal.js';
 import { useState } from 'react';
 import { RUGS, GIFT_PHOTO, euros, stockText } from './data.js';
 import { Rug3D } from './Rug3D.jsx';
@@ -128,7 +129,33 @@ export function Faq({ shop }) {
   );
 }
 
-export function Thanks({ number, cash }) {
+// Commande PayPal : réservée, la cliente envoie le paiement avec son numéro de commande.
+function PayPalSteps({ number, name, cents }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(number).then(() => setCopied(true), () => {});
+  return (
+    <section className="page narrow center paypal-steps">
+      <h1>Plus qu’à payer sur PayPal</h1>
+      <p>Vos articles sont réservés. Votre commande sera validée dès que nous aurons reçu votre paiement.</p>
+      <div className="number">
+        <span>Votre numéro de commande</span>
+        <b>{number}</b>
+        <button type="button" className="link" onClick={copy}>{copied ? 'Numéro copié' : 'Copier le numéro'}</button>
+      </div>
+      <ol>
+        <li>Appuyez sur le bouton ci-dessous : le numéro est copié et PayPal s’ouvre.</li>
+        <li>Vérifiez le montant : <b>{euros(cents)}</b>.</li>
+        <li>Collez le numéro <b>{number}</b> dans le message (« Ajouter une note »), puis envoyez.</li>
+      </ol>
+      <a className="btn paypal" href={paypalLink(name, cents)} target="_blank" rel="noreferrer" onClick={copy}>Payer {euros(cents)} sur PayPal</a>
+      <p><small>Sans le numéro, nous ne pouvons pas retrouver votre paiement. Une commande non payée peut être annulée. Gardez une capture de cette page.</small></p>
+      <p><Link className="link" to="/compte">Voir mes commandes</Link></p>
+    </section>
+  );
+}
+
+export function Thanks({ number, cash, paypal, cents }) {
+  if (paypal && cents > 0 && /^AM-[0-9A-F]{10}$/.test(number)) return <PayPalSteps number={number} name={paypal} cents={cents} />;
   return (
     <section className="page narrow center">
       <h1>Merci pour votre commande</h1>

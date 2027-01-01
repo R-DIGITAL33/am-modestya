@@ -59,13 +59,17 @@ d'abord la page à l'écran d'accueil et l'ouvrir depuis l'icône.
 
 ## Clientes, offres et PayPal
 
-- `/compte` : inscription et connexion par e-mail et mot de passe. Aucun service d'e-mail n'est
+- `/compte` : inscription, connexion, historique des commandes, profil (dont date de naissance),
+  changement d'e-mail et de mot de passe. Aucun service d'e-mail n'est
   branché : pas de « mot de passe oublié » ni d'envoi de newsletter (les adresses se copient depuis
   l'onglet Clients de l'admin).
 - Tote bag offert dès 85 € d'articles (avant réduction, hors livraison), dans la limite du stock.
 - Code `BIENVENUE` : 5 % sur les articles, une fois par e-mail (`src/cart.js`).
-- PayPal passe par Stripe : à activer dans
-  [les moyens de paiement Stripe](https://dashboard.stripe.com/settings/payment_methods).
+- PayPal direct (`PAYPAL_ME` dans `wrangler.jsonc`) : la commande est réservée « en attente »,
+  la cliente paie sur PayPal avec son numéro de commande. La boutique vérifie le montant sur PayPal
+  puis appuie sur « Paiement PayPal reçu » (ou « Annuler », qui rend le stock). Rien n'est automatique.
+- Supprimer une commande, un compte ou une adresse de newsletter est définitif (confirmation demandée).
+- Poids : tapis 780 g, avec boîte 960 g, tote bag 200 g, plus `PACKAGING_GRAMS` pour le carton.
 
 ## Retrait à Bordeaux
 

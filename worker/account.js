@@ -26,6 +26,39 @@ export async function customerFrom(request, env) {
     .bind(sha(token), Date.now()).first();
 }
 
+const FIELDS = { first: 30, last: 30, phone: 20, birth: 10, street: 80, postcode: 5, city: 40 };
+const clean = (source) => {
+  const out = {};
+  for (const [key, max] of Object.entries(FIELDS)) {
+    const v = typeof source?.[key] === 'string' ? source[key].trim().slice(0, max) : '';
+    if (v) out[key] = v;
+  }
+  // Une date de naissance plausible, sinon rien.
+  if (out.birth && !(/^\d{4}-\d{2}-\d{2}$/.test(out.birth) && out.birth > '1900' && Date.parse(out.birth) < Date.now())) delete out.birth;
+  return out;
+};
+// Complète le profil avec les nouvelles saisies, sans remplacer l'existant.
+export const completeProfile = (saved, typed) => ({ ...clean(typed), ...clean(JSON.parse(saved ?? '{}')) });
+
+const subscribe = (env, email, on) =>
+  env.DB.prepare(on ? 'INSERT OR IGNORE INTO subscribers (email) VALUES (?1)' : 'DELETE FROM subscribers WHERE email = ?1').bind(email).run();
+
+// Redemande le mot de passe, avec blocage d'un quart d'heure après cinq erreurs.
+async function checkPassword(env, c, password) {
+  if (c?.locked_until > Date.now()) return fail('Trop d’essais. Réessayez dans un quart d’heure.', 429);
+  const given = await derive(String(password ?? '').slice(0, 100), c?.salt ?? 'x');
+  if (c && timingSafeEqual(Buffer.from(given), Buffer.from(c.password_hash))) {
+    await env.DB.prepare('UPDATE customers SET fails = 0, locked_until = NULL WHERE id = ?1').bind(c.id).run();
+    return null;
+  }
+  if (c) {
+    const fails = c.fails + 1;
+    await env.DB.prepare('UPDATE customers SET fails = ?2, locked_until = ?3 WHERE id = ?1').bind(c.id, fails % 5, fails >= 5 ? Date.now() + 15 * 60_000 : null).run();
+  }
+  return fail('E-mail ou mot de passe incorrect.', 401);
+}
+const strong = (p) => typeof p === 'string' && p.length >= 8 && p.length <= 100;
+
 async function open(request, env, id) {
   const token = random();
   await env.DB.batch([
@@ -38,15 +71,16 @@ async function open(request, env, id) {
 async function me(request, env) {
   const c = await customerFrom(request, env);
   if (!c) return json({ customer: null });
-  const mine = "o.customer_id = ?1 AND o.status NOT IN ('reserved', 'cancelled')";
+  const mine = "o.customer_id = ?1 AND o.status != 'cancelled' AND (o.status != 'reserved' OR o.paypal = 1)";
   const { results: orders } = await env.DB.prepare(
-    `SELECT o.id, o.number, o.status, o.prepared_at, o.delivery, o.total_cents, o.tracking_number, o.postcode, o.relay_point, o.created_at, s.starts_at
+    `SELECT o.id, o.number, o.status, o.prepared_at, o.delivery, o.total_cents, o.tracking_number, o.postcode, o.relay_point, o.created_at, o.paypal, s.starts_at
      FROM orders o LEFT JOIN slots s ON s.id = o.slot_id WHERE ${mine} ORDER BY o.id DESC LIMIT 50`
   ).bind(c.id).all();
   const { results: items } = await env.DB.prepare(
-    `SELECT i.order_id, i.quantity, i.gift_box, v.product, v.name FROM order_items i JOIN orders o ON o.id = i.order_id JOIN variants v ON v.id = i.variant_id WHERE ${mine}`
+    `SELECT i.order_id, i.variant_id, i.quantity, i.gift_box, v.product, v.name FROM order_items i JOIN orders o ON o.id = i.order_id JOIN variants v ON v.id = i.variant_id WHERE ${mine}`
   ).bind(c.id).all();
-  return json({ customer: { email: c.email, profile: JSON.parse(c.profile ?? '{}') }, orders: orders.map((o) => ({ ...o, items: items.filter((i) => i.order_id === o.id) })) });
+  const newsletter = !!(await env.DB.prepare('SELECT 1 FROM subscribers WHERE email = ?1').bind(c.email).first());
+  return json({ customer: { email: c.email, newsletter, profile: clean(JSON.parse(c.profile ?? '{}')) }, paypal: env.PAYPAL_ME ?? null, orders: orders.map((o) => ({ ...o, items: items.filter((i) => i.order_id === o.id) })) });
 }
 
 export async function account(request, env) {
@@ -62,24 +96,50 @@ export async function account(request, env) {
   }
   if (route === 'POST /api/account/signup') {
     if (!validEmail(email)) return fail('Vérifiez votre adresse e-mail.');
-    if (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 100) return fail('Choisissez un mot de passe d’au moins 8 caractères.');
+    if (!strong(body.password)) return fail('Choisissez un mot de passe d’au moins 8 caractères.');
     const salt = random();
-    const row = await env.DB.prepare('INSERT OR IGNORE INTO customers (email, password_hash, salt) VALUES (?1, ?2, ?3) RETURNING id')
-      .bind(email, await derive(body.password, salt), salt).first();
-    return row ? open(request, env, row.id) : fail('Un compte existe déjà avec cet e-mail. Connectez-vous.', 409);
+    const row = await env.DB.prepare('INSERT OR IGNORE INTO customers (email, password_hash, salt, profile) VALUES (?1, ?2, ?3, ?4) RETURNING id')
+      .bind(email, await derive(body.password, salt), salt, JSON.stringify(clean(body))).first();
+    if (!row) return fail('Un compte existe déjà avec cet e-mail. Connectez-vous.', 409);
+    if (body.newsletter === true) await subscribe(env, email, true);
+    return open(request, env, row.id);
   }
   if (route === 'POST /api/account/login') {
     const c = await env.DB.prepare('SELECT id, password_hash, salt, fails, locked_until FROM customers WHERE email = ?1').bind(email).first();
-    if (c?.locked_until > Date.now()) return fail('Trop d’essais. Réessayez dans un quart d’heure.', 429);
-    const given = await derive(String(body.password ?? '').slice(0, 100), c?.salt ?? 'x');
-    if (!c || !timingSafeEqual(Buffer.from(given), Buffer.from(c.password_hash))) {
-      if (c) {
-        const fails = c.fails + 1;
-        await env.DB.prepare('UPDATE customers SET fails = ?2, locked_until = ?3 WHERE id = ?1').bind(c.id, fails % 5, fails >= 5 ? Date.now() + 15 * 60_000 : null).run();
-      }
-      return fail('E-mail ou mot de passe incorrect.', 401);
+    const refused = await checkPassword(env, c ?? null, body.password);
+    if (refused) return refused;
+    return open(request, env, c.id);
+  }
+  if (['POST /api/account/profile', 'POST /api/account/email', 'POST /api/account/password'].includes(route)) {
+    const who = await customerFrom(request, env);
+    if (!who) return fail('Reconnectez-vous.', 401);
+    const c = await env.DB.prepare('SELECT * FROM customers WHERE id = ?1').bind(who.id).first();
+    if (route.endsWith('profile')) {
+      await env.DB.prepare('UPDATE customers SET profile = ?2 WHERE id = ?1').bind(c.id, JSON.stringify(clean(body))).run();
+      await subscribe(env, c.email, body.newsletter === true);
+      return json({ ok: true });
     }
-    await env.DB.prepare('UPDATE customers SET fails = 0, locked_until = NULL WHERE id = ?1').bind(c.id).run();
+    const next = route.endsWith('password') ? body.next : null;
+    if (route.endsWith('email') && !validEmail(email)) return fail('Vérifiez votre adresse e-mail.');
+    if (route.endsWith('password') && !strong(next)) return fail('Choisissez un mot de passe d’au moins 8 caractères.');
+    const refused = await checkPassword(env, c, body.password);
+    // 400 : la session reste valable, seul le mot de passe saisi est faux.
+    if (refused) return refused.status === 401 ? fail('Mot de passe actuel incorrect.') : refused;
+    if (route.endsWith('email')) {
+      const taken = await env.DB.prepare('SELECT 1 FROM customers WHERE email = ?1 AND id != ?2').bind(email, c.id).first();
+      if (taken) return fail('Un compte existe déjà avec cet e-mail.', 409);
+      const news = await env.DB.prepare('SELECT 1 FROM subscribers WHERE email = ?1').bind(c.email).first();
+      await env.DB.prepare('UPDATE customers SET email = ?2 WHERE id = ?1').bind(c.id, email).run();
+      if (news) {
+        await subscribe(env, c.email, false);
+        await subscribe(env, email, true);
+      }
+      return json({ ok: true });
+    }
+    const salt = random();
+    await env.DB.prepare('UPDATE customers SET password_hash = ?2, salt = ?3 WHERE id = ?1').bind(c.id, await derive(next, salt), salt).run();
+    // Les autres appareils sont déconnectés.
+    await env.DB.prepare('DELETE FROM sessions WHERE customer_id = ?1').bind(c.id).run();
     return open(request, env, c.id);
   }
   if (route === 'POST /api/account/logout' || route === 'POST /api/account/delete') {

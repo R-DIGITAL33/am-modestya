@@ -1,7 +1,7 @@
 // Paiement par Stripe Checkout (carte et Apple Pay).
 // Le stock est réservé avant le paiement, puis rendu si la cliente ne paie pas.
 import { GIFT_CENTS, GIFT_GRAMS, PROMOS, cartGrams, freeTote, parseGrid, promoPrice, shippingFor } from '../src/cart.js';
-import { customerFrom } from './account.js';
+import { completeProfile, customerFrom } from './account.js';
 import { makeLabel, relaySearchOn, phone } from './mondialrelay.js';
 import { notifySale, saleMessage } from './push.js';
 import { count } from './events.js';
@@ -70,8 +70,10 @@ export async function checkout(request, env, ctx) {
   if (!items || !['relay', 'home', 'pickup'].includes(delivery)) return fail('Panier invalide.');
   // Les espèces ne sont possibles qu'au retrait, sur un créneau.
   const cash = body.payment === 'cash' && delivery === 'pickup';
-  if (!cash && !paymentsOn(env)) return fail('Le paiement en ligne ouvre bientôt.', 503);
+  // PayPal : la commande attend que la boutique constate l'argent sur son compte.
   const paypal = body.payment === 'paypal';
+  if (paypal && !env.PAYPAL_ME) return fail('PayPal n’est pas disponible pour le moment.', 503);
+  if (!cash && !paypal && !paymentsOn(env)) return fail('Le paiement en ligne ouvre bientôt.', 503);
   // Paiement express : nom, e-mail, téléphone et adresse viennent d'Apple Pay ou Google Pay, chez Stripe.
   const express = body.express === true && !cash && !paypal;
   const customer = express
@@ -102,11 +104,18 @@ export async function checkout(request, env, ctx) {
       .bind(customer.phone, customer.email).first();
     if (n >= 2) return fail('Vous avez déjà deux réservations à retirer. Payez par carte ou retirez-les d’abord.', 429);
   }
+  if (paypal) {
+    // Même limite pour PayPal : le stock est bloqué avant que l'argent arrive.
+    if (items.reduce((n, l) => n + l.qty, 0) > 10) return fail('Avec PayPal, 10 articles maximum par commande.');
+    const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE paypal = 1 AND status = 'reserved' AND (phone = ?1 OR lower(email) = lower(?2))")
+      .bind(customer.phone, customer.email).first();
+    if (n >= 2) return fail('Vous avez déjà deux commandes PayPal en attente de paiement. Réglez-les d’abord.', 429);
+  }
   const promo = String(body.promo ?? '').trim().toUpperCase() || null;
   if (promo) {
     if (!Object.hasOwn(PROMOS, promo)) return fail('Ce code promo n’existe pas.');
     if (express) return fail('Avec un code promo, remplissez vos coordonnées puis appuyez sur « Payer ».');
-    const used = await env.DB.prepare("SELECT 1 FROM orders WHERE lower(email) = lower(?1) AND promo = ?2 AND status NOT IN ('reserved', 'cancelled')")
+    const used = await env.DB.prepare("SELECT 1 FROM orders WHERE lower(email) = lower(?1) AND promo = ?2 AND status != 'cancelled' AND (status != 'reserved' OR paypal = 1)")
       .bind(customer.email, promo).first();
     if (used) return fail('Ce code a déjà été utilisé avec cet e-mail.');
   }
@@ -157,7 +166,7 @@ export async function checkout(request, env, ctx) {
          VALUES (CASE WHEN ?15 IS NULL OR EXISTS (SELECT 1 FROM slots WHERE id = ?15 AND open = 1 AND starts_at > ?17 AND capacity > ${TAKEN}) THEN ?1 END,
                  ?9, ?2, ?16, ?18, ?3, ?4, ?5, ?6, ?7, ?8, ?10, ?11, ?12, ?13, ?14, ?15, CASE WHEN ?15 IS NOT NULL THEN 'pending' END)`
       ).bind(
-        number, delivery, total, shipping, grams, cash ? null : new Date(expires * 1000).toISOString(), relay?.id ?? null, relay?.label ?? null,
+        number, delivery, total, shipping, grams, cash || paypal ? null : new Date(expires * 1000).toISOString(), relay?.id ?? null, relay?.label ?? null,
         customer.email, customer.name, customer.phone, customer.street, customer.postcode, customer.city,
         slot, cash ? 'cash' : 'card', parisNow(), cash ? 'to_collect' : 'reserved'
       ),
@@ -173,32 +182,31 @@ export async function checkout(request, env, ctx) {
     throw e;
   }
 
+  if (paypal) await env.DB.prepare('UPDATE orders SET paypal = 1 WHERE number = ?1').bind(number).run();
   const who = await customerFrom(request, env);
   if (who || promo) {
     await env.DB.prepare('UPDATE orders SET customer_id = ?2, promo = ?3, discount_cents = ?4 WHERE number = ?1').bind(number, who?.id ?? null, promo, discount).run();
   }
   if (who && !express) {
-    // Les coordonnées saisies préremplissent la prochaine commande.
-    const { first, last, email, phone: tel, street, postcode, city } = body.customer ?? {};
-    await env.DB.prepare('UPDATE customers SET profile = ?2 WHERE id = ?1')
-      .bind(who.id, JSON.stringify({ first, last, email, phone: tel, street, postcode, city }).slice(0, 600)).run();
+    // Les coordonnées saisies complètent le profil, sans écraser ce que la cliente y a mis.
+    await env.DB.prepare('UPDATE customers SET profile = ?2 WHERE id = ?1').bind(who.id, JSON.stringify(completeProfile(who.profile, body.customer))).run();
   }
 
   const origin = new URL(request.url).origin;
-  if (cash) {
+  if (cash || paypal) {
     await count(env, 'checkout');
     const { id } = await env.DB.prepare('SELECT id FROM orders WHERE number = ?1').bind(number).first();
     const alert = saleMessage(env, id).then((m) => notifySale(env, m)).catch((e) => console.error(e));
     if (ctx) ctx.waitUntil(alert);
     else await alert;
-    return json({ url: `${origin}/merci?commande=${number}&especes=1` });
+    return json({ url: `${origin}/merci?commande=${number}&${paypal ? `paypal=${total}` : 'especes=1'}` });
   }
 
   const params = {
     mode: 'payment',
     locale: 'fr',
-    // Bouton PayPal : PayPal seul. Sinon carte (dont Apple Pay et Google Pay), et PayPal s'il est activé dans Stripe.
-    ...(paypal ? { 'allowed_payment_method_types[0]': 'paypal' } : { 'allowed_payment_method_types[0]': 'card', 'allowed_payment_method_types[1]': 'paypal' }),
+    // Carte, dont Apple Pay et Google Pay. PayPal a son propre bouton, sans passer par Stripe.
+    'allowed_payment_method_types[0]': 'card',
     success_url: `${origin}/merci?commande=${number}`,
     cancel_url: `${origin}/panier?annule=${number}`,
     expires_at: String(expires),
@@ -235,12 +243,7 @@ export async function checkout(request, env, ctx) {
   }
 
   try {
-    // Si Stripe refuse PayPal (pas activé), la carte reste possible : aucune vente bloquée.
-    const session = await stripe(env, 'checkout/sessions', params).catch((e) => {
-      if (paypal || !/paypal/i.test(e.message)) throw e;
-      delete params['allowed_payment_method_types[1]'];
-      return stripe(env, 'checkout/sessions', params);
-    });
+    const session = await stripe(env, 'checkout/sessions', params);
     await env.DB.prepare('UPDATE orders SET stripe_session = ?1 WHERE number = ?2').bind(session.id, number).run();
     await count(env, 'checkout');
     return json({ url: session.url, number });
@@ -249,7 +252,6 @@ export async function checkout(request, env, ctx) {
     await release(env, number);
     // Pendant les essais, la raison s'affiche ; en vente réelle, elle reste dans les journaux.
     const why = env.STRIPE_SECRET_KEY.includes('_live_') ? ' Réessayez.' : ` (${stripeReason(e)})`;
-    if (paypal) return fail(`PayPal n’est pas disponible pour le moment. Payez par carte.${env.STRIPE_SECRET_KEY.includes('_live_') ? '' : why}`, 502);
     return fail(`Le paiement n’a pas pu démarrer.${why}`, 502);
   }
 }

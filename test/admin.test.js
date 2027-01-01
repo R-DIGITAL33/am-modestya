@@ -14,7 +14,8 @@ function setup() {
     first: async () => db.prepare(sql).get(...args) ?? null,
     run: async () => db.prepare(sql).run(...args),
   });
-  return { DB: { prepare, db }, ADMIN_PASSWORD: 'secret-long' };
+  const batch = async (list) => { for (const q of list) await q.run(); };
+  return { DB: { prepare, batch, db }, ADMIN_PASSWORD: 'secret-long' };
 }
 const call = (env, path, body) =>
   worker.fetch(new Request(`https://b.test/api/admin/${path}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { authorization: 'Bearer secret-long' } }), env);
@@ -135,4 +136,19 @@ test('les appels à Stripe utilisent les paramètres de la version figée', asyn
   assert.equal(sent.get('allowed_payment_method_types[0]'), 'card');
   assert.equal(sent.has('payment_method_types[0]'), false);
   assert.equal(calls[0].headers['Stripe-Version'], '2026-09-30.endive');
+});
+
+test('suppression définitive d’une commande, avec ou sans remise en stock, et de la newsletter', async () => {
+  const env = setup();
+  const left = () => env.DB.db.prepare("SELECT stock FROM variants WHERE id = 'tote'").get().stock;
+  env.DB.db.exec("INSERT INTO orders (number, email, delivery, payment, status, total_cents) VALUES ('A', 'a@b.fr', 'home', 'card', 'paid', 1600), ('B', 'a@b.fr', 'home', 'card', 'cancelled', 1600)");
+  env.DB.db.exec("INSERT INTO order_items VALUES (1, 'tote', 1, 1600, 0), (2, 'tote', 1, 1600, 0)");
+  env.DB.db.exec("INSERT INTO subscribers (email) VALUES ('a@b.fr')");
+  await call(env, 'delete', { number: 'B', restock: true });
+  assert.equal(left(), 30); // déjà annulée : rien à rendre
+  await call(env, 'delete', { number: 'A', restock: true });
+  assert.equal(left(), 31);
+  assert.equal(env.DB.db.prepare('SELECT COUNT(*) n FROM orders').get().n, 0);
+  await call(env, 'client-delete', { email: 'a@b.fr', what: 'newsletter' });
+  assert.equal(env.DB.db.prepare('SELECT COUNT(*) n FROM subscribers').get().n, 0);
 });
