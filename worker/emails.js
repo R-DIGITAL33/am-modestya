@@ -12,7 +12,7 @@ export function layout({ to, subject, title, paragraphs, items = [], button }) {
   const text = [title, '', ...paragraphs, ...(items.length ? ['', ...items.map((i) => `- ${i}`)] : []), ...(button ? ['', `${button[0]} : ${button[1]}`] : []), '', 'À bientôt,', 'AM Modestya'].join('\n');
   const html = `<div style="background:#fffaf7;padding:24px 12px;font-family:Helvetica,Arial,sans-serif;color:#3a0f1d;line-height:1.6">
 <div style="max-width:520px;margin:0 auto;background:#fff;border:1px solid #eadfe0;border-radius:16px;padding:28px 24px">
-<p style="margin:0 0 20px;text-align:center;font-family:Georgia,serif;font-size:24px;color:#8c2d47">AM Modestya</p>
+<p style="margin:0 0 20px;text-align:center"><img src="https://ammodestya.com/logo-mail.png" width="150" alt="AM Modestya" style="border:0;font-family:Georgia,serif;font-size:24px;color:#8c2d47"></p>
 <h1 style="font-family:Georgia,serif;font-weight:500;font-size:24px;margin:0 0 16px">${escape(title)}</h1>
 ${paragraphs.map((p) => `<p style="margin:0 0 12px">${escape(p)}</p>`).join('')}
 ${items.length ? `<ul style="padding-left:18px">${items.map((i) => `<li>${escape(i)}</li>`).join('')}</ul>` : ''}

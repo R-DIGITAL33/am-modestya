@@ -462,6 +462,8 @@ export function StatsTab({ call }) {
     ['Commandes sur 30 jours', month.orders],
     ['Ventes depuis le début', euros(total.cents)],
     ['Clientes', total.clients],
+    ['Visites du compte à rebours (30 jours)', stats.rebours],
+    ['Visites de la boutique (30 jours)', funnel.visit],
   ];
   return (
     <>

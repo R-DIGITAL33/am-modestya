@@ -101,8 +101,9 @@ test('compte les visites en direct, une fois chacune', async () => {
   await ping(id);
   await ping(id);
   await ping('n’importe quoi');
-  env.DB.db.prepare('INSERT INTO live VALUES (?, ?)').run('ancienne', Date.now() - 120_000);
-  assert.equal((await (await call(env, 'orders')).json()).live, 1);
+  env.DB.db.prepare('INSERT INTO live (id, seen_at) VALUES (?, ?)').run('ancienne', Date.now() - 120_000);
+  await worker.fetch(new Request('https://b.test/api/ping?rebours', { method: 'POST', body: '22222222-2222-2222-2222-222222222222' }), env);
+  assert.deepEqual((await (await call(env, 'orders')).json()).live, { site: 1, rebours: 1 });
 });
 
 test('la vérification des réglages explique les blocages sans montrer de secret', async () => {

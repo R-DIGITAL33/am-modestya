@@ -12,7 +12,11 @@ export default {
     const { pathname, searchParams } = new URL(request.url);
     const route = `${request.method} ${pathname}`;
     const url = new URL(request.url);
-    if (url.hostname === 'www.ammodestya.com') return Response.redirect(`https://ammodestya.com${url.pathname}${url.search}`, 301);
+    // Toujours en https (sinon « non sécurisé », et le cookie de /coulisses est refusé), et sans www.
+    const bare = url.hostname === 'www.ammodestya.com';
+    if (bare || (url.protocol === 'http:' && url.hostname.endsWith('ammodestya.com'))) {
+      return Response.redirect(`https://${bare ? 'ammodestya.com' : url.hostname}${url.pathname}${url.search}`, 301);
+    }
     const closed = await gate(request, env);
     if (closed) return closed;
 
@@ -56,12 +60,12 @@ export default {
     if (route === 'GET /api/slots') return Response.json(await openSlots(env));
     if (route === 'POST /api/ping') {
       const id = await request.text();
-      if (/^[0-9a-f-]{36}$/.test(id)) await ping(env, id);
+      if (/^[0-9a-f-]{36}$/.test(id)) await ping(env, id, searchParams.has('rebours') ? 'rebours' : 'site');
       return new Response(null, { status: 204 });
     }
     if (route === 'POST /api/event') {
       const type = await request.text();
-      if (type === 'visit' || type === 'cart') await count(env, type);
+      if (['visit', 'cart', 'rebours'].includes(type)) await count(env, type);
       return new Response(null, { status: 204 });
     }
     if (route === 'POST /api/checkout') return checkout(request, env, ctx);

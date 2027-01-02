@@ -28,7 +28,7 @@ async function stats(env) {
   ).all();
   const month = await sales('AND created_at >= ?1', since);
   const n = (type) => events.find((e) => e.type === type)?.n ?? 0;
-  return { total: await sales(''), month, funnel: { visit: n('visit'), cart: n('cart'), checkout: n('checkout'), paid: month.orders }, best };
+  return { total: await sales(''), month, rebours: n('rebours'), funnel: { visit: n('visit'), cart: n('cart'), checkout: n('checkout'), paid: month.orders }, best };
 }
 
 // Une fiche par e-mail : acheteuses, comptes créés et inscrites à la newsletter.

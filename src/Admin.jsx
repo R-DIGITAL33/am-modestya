@@ -140,7 +140,12 @@ export function Admin() {
   return (
     <section className="page narrow orders">
       <h1>Espace boutique</h1>
-      <p className="live" role="status"><i />{data.live} {data.live > 1 ? 'personnes' : 'personne'} sur le site en ce moment</p>
+      <div className="live" role="status">
+        {[['site', 'sur la boutique'], ['rebours', 'sur le compte à rebours']].map(([place, where]) => (
+          // La clé change avec le nombre : la carte rebondit à chaque arrivée ou départ.
+          <p key={`${place}${data.live[place]}`} className={`${place}${data.live[place] ? ' on' : ''}`}><b>{data.live[place]}</b> <span><i />{data.live[place] > 1 ? 'personnes' : 'personne'} {where}</span></p>
+        ))}
+      </div>
       <Alerts call={call} />
       <div className="tabs" role="tablist">
         {[['orders', 'Commandes'], ['clients', 'Clients'], ['promos', 'Promos'], ['slots', 'Créneaux'], ['stock', 'Stock'], ['stats', 'Stats']].map(([id, name]) => (

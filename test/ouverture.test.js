@@ -28,3 +28,11 @@ test('le mot de passe ouvre la boutique sur l’appareil, et la date l’ouvre �
   assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
   assert.equal(await (await call(env('2020-01-01T00:00:00+01:00'), '/catalogue')).text(), 'fichier /catalogue');
 });
+
+test('le http est renvoyé vers https', async () => {
+  const e = env('2099-01-01T00:00:00+01:00');
+  const res = await worker.fetch(new Request('http://ammodestya.com/coulisses'), e);
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), 'https://ammodestya.com/coulisses');
+  assert.equal(await (await call(e, '/logo-mail.png')).text(), 'fichier /logo-mail.png');
+});
