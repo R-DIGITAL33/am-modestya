@@ -60,8 +60,8 @@ d'abord la page à l'écran d'accueil et l'ouvrir depuis l'icône.
 ## Clientes, offres et PayPal
 
 - `/compte` : inscription, connexion, historique des commandes, profil (dont date de naissance),
-  changement d'e-mail et de mot de passe, favoris. Le site n'envoie aucun e-mail : pas de « mot de
-  passe oublié », et les adresses de la newsletter se copient depuis l'onglet Clients de l'admin.
+  changement d'e-mail et de mot de passe, favoris. La newsletter ne s'envoie pas depuis le site
+  (les adresses se copient depuis l'onglet Clients de l'admin).
 - Tote bag offert dès 85 € d'articles (avant réduction, hors livraison), dans la limite du stock.
 - Codes promo : à créer et supprimer dans l'onglet Promos de l'admin (pourcentage sur les articles,
   une fois par e-mail ou sans limite).
@@ -74,11 +74,15 @@ d'abord la page à l'écran d'accueil et l'ouvrir depuis l'icône.
 - Supprimer une commande, un compte ou une adresse de newsletter est définitif (confirmation demandée).
 - Poids : tapis 780 g, avec boîte 960 g, tote bag 200 g, plus `PACKAGING_GRAMS` pour le carton.
 
-## Retour en stock
+## E-mails automatiques (Resend)
 
-Aucun e-mail n'est envoyé par le site (à faire quand la boutique aura son nom de domaine). Sur un
-article épuisé, « Prévenez-moi » garde l'adresse ; l'onglet « Stock » de l'admin affiche la liste,
-permet d'écrire à ces personnes depuis la boîte de la boutique, puis d'effacer.
+1. Sur resend.com : ajouter le domaine `ammodestya.com` (statut « Verified »), créer une clé d'API.
+2. Dans Cloudflare (Settings, Variables and Secrets), ajouter en **Secret** `RESEND_API_KEY`. Jamais dans le dépôt.
+3. Dans `/admin`, « Vérifier les réglages » doit afficher « E-mails automatiques ✅ ».
+
+Envoyés : commande enregistrée, paiement PayPal reçu, colis expédié, créneau validé, retour en
+stock, mot de passe oublié. Expéditeur et adresse de réponse : `MAIL_FROM` et `MAIL_REPLY_TO`
+dans `wrangler.jsonc`. Offre gratuite Resend : 100 e-mails par jour.
 
 ## Produits ajoutés
 

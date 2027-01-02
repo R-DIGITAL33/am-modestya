@@ -64,6 +64,8 @@ async function releasePending() {
   }
 }
 
+const VISIT = crypto.randomUUID();
+
 function App() {
   const path = usePath();
   const [products, setProducts] = useState([]);
@@ -78,21 +80,15 @@ function App() {
   useEffect(() => {
     if (favs.linked()) loadAccount().then((d) => sync(d.customer)).catch(() => {});
   }, [sync]);
-  // Les visites ne sont comptées qu'avec l'accord donné dans le bandeau.
-  useEffect(() => { if (consent === 'yes') track('visit'); }, [consent]);
+  // Comptage anonyme, sauf refus dans le bandeau.
+  const counted = consent !== 'no';
+  useEffect(() => { if (counted && path !== '/admin') track('visit'); }, [counted]);
 
-  // Signale la visite en cours tant que la page est affichée (identifiant au hasard, sans cookie).
+  // Signale la visite en cours tant que la page est affichée (identifiant au hasard, gardé en mémoire seulement).
   useEffect(() => {
-    if (path === '/admin' || consent !== 'yes') return;
+    if (path === '/admin' || !counted) return;
     const beat = () => {
-      if (document.visibilityState !== 'visible') return;
-      try {
-        let id = sessionStorage.getItem('am-live');
-        if (!id) sessionStorage.setItem('am-live', (id = crypto.randomUUID()));
-        fetch('/api/ping', { method: 'POST', body: id }).catch(() => {});
-      } catch {
-        // stockage indisponible : pas de comptage
-      }
+      if (document.visibilityState === 'visible') fetch('/api/ping', { method: 'POST', body: VISIT }).catch(() => {});
     };
     beat();
     const timer = setInterval(beat, 30000);
@@ -101,7 +97,7 @@ function App() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', beat);
     };
-  }, [path === '/admin', consent]);
+  }, [path === '/admin', counted]);
   const params = new URLSearchParams(location.search);
 
   // Le stock est relu toutes les 30 secondes.
@@ -148,6 +144,7 @@ function App() {
     find,
     products,
     favs,
+    mail: config.mail,
     cart,
     color,
     setColor,
@@ -155,11 +152,11 @@ function App() {
     payments: config.payments,
     loaded: products.length > 0,
     add: (p, gift) => {
-      if (consent === 'yes') track('cart');
+      if (counted) track('cart');
       setCart((c) => add(c, p, gift));
     },
     buy: (p, gift) => {
-      if (consent === 'yes') track('cart');
+      if (counted) track('cart');
       setCart((c) => add(c, p, gift));
       go('/panier');
     },
@@ -172,7 +169,7 @@ function App() {
     '/faq': <Faq shop={shop} />,
     '/panier': <CartPage cart={cart} setCart={setCart} find={find} products={products} config={config} />,
     '/merci': <Thanks number={params.get('commande')} cash={params.has('especes')} paypal={config.paypal} cents={Number(params.get('paypal'))} />,
-    '/compte': <Account favs={favs} />,
+    '/compte': <Account mail={config.mail} favs={favs} />,
     '/admin': <Admin />,
   }[path] ?? <Home shop={shop} />;
 

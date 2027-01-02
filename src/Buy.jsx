@@ -52,7 +52,7 @@ export function Heart({ id, name, favs }) {
   );
 }
 
-// Article épuisé : la boutique garde l'adresse et écrit elle-même à son retour.
+// Article épuisé : un seul e-mail à son retour.
 export function Restock({ id }) {
   const [email, setEmail] = useState('');
   const [state, setState] = useState(null);
@@ -67,7 +67,7 @@ export function Restock({ id }) {
       setState({ error: err.message || 'Réessayez dans un instant.' });
     }
   };
-  if (state?.done) return <p className="restock" role="status"><b>C’est noté.</b> Nous vous écrirons dès son retour.</p>;
+  if (state?.done) return <p className="restock" role="status"><b>C’est noté.</b> Un e-mail vous préviendra dès son retour.</p>;
   return (
     <form className="restock" onSubmit={send}>
       <p><b>Prévenez-moi à son retour</b></p>
@@ -76,16 +76,16 @@ export function Restock({ id }) {
         <button className="btn" disabled={state?.busy}>Me prévenir</button>
       </div>
       {state?.error && <p role="alert">{state.error}</p>}
-      <small>Votre adresse sert seulement à vous prévenir pour cet article.</small>
+      <small>Un seul message, puis votre adresse est retirée de cette liste.</small>
     </form>
   );
 }
 
-export function BuyActions({ product, cart, onAdd, onBuy }) {
+export function BuyActions({ product, cart, mail, onAdd, onBuy }) {
   return (
     <>
       <p className="price"><span>{product ? euros(product.price_cents) : '29 €'}</span><em>{stockText(product)}</em></p>
-      {product?.stock === 0 ? <Restock key={product.id} id={product.id} /> : (
+      {mail && product?.stock === 0 ? <Restock key={product.id} id={product.id} /> : (
         <div className="actions">
           <button className="btn" disabled={!product || !canAdd(cart, product)} onClick={onBuy}>Acheter maintenant</button>
           <AddButton product={product} cart={cart} onAdd={onAdd} />

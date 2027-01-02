@@ -11,7 +11,7 @@ import { canAdd } from './cart.js';
 import { Link } from './router.jsx';
 
 export function Home({ shop }) {
-  const { find, cart, add, buy, color, setColor, favs } = shop;
+  const { find, cart, add, buy, color, setColor, favs, mail } = shop;
   const [gift, setGift] = useState(false);
   // Un article masqué dans l'appli admin disparaît du site.
   const rugs = shop.loaded ? RUGS.filter((r) => find(r.id)) : RUGS;
@@ -35,7 +35,7 @@ export function Home({ shop }) {
           <h1>Tapis de prière brodé</h1>
           <p>Fleurs brodées, couche épaisse et douce, finitions à franges.</p>
           <Swatches rugs={rugs} value={look.id} onChange={setColor} />
-          <BuyActions product={rug} cart={cart} onAdd={() => add(rug, gift)} onBuy={() => buy(rug, gift)} />
+          <BuyActions product={rug} cart={cart} mail={mail} onAdd={() => add(rug, gift)} onBuy={() => buy(rug, gift)} />
           <GiftToggle on={gift} onChange={toggleGift} rug={look} />
         </div>
       </section>
@@ -46,7 +46,7 @@ export function Home({ shop }) {
           <h2>Le tote bag Pray about it</h2>
           <p>Un grand format pour vos essentiels : 54 cm sur 35, anses de 30 cm.</p>
           <p className="price"><span>{tote ? euros(tote.price_cents) : '16 €'}</span><em>{stockText(tote)}</em></p>
-          {tote?.stock === 0 ? <Restock id={tote.id} /> : (
+          {mail && tote?.stock === 0 ? <Restock id={tote.id} /> : (
             <div className="actions">
               <button className="btn" disabled={!tote || !canAdd(cart, tote)} onClick={() => buy(tote)}>Acheter maintenant</button>
               <AddButton product={tote} cart={cart} onAdd={() => add(tote)} />
@@ -67,7 +67,7 @@ export function Home({ shop }) {
 }
 
 function Card({ id, shop, title, rug }) {
-  const { find, cart, add, buy, favs } = shop;
+  const { find, cart, add, buy, favs, mail } = shop;
   const [gift, setGift] = useState(false);
   const p = find(id);
   const boxShot = gift && !!rug?.box;
@@ -80,7 +80,7 @@ function Card({ id, shop, title, rug }) {
       </div>
       <h2>{title}</h2>
       {added && p.description && <p className="desc">{p.description}</p>}
-      <BuyActions product={p} cart={cart} onAdd={() => add(p, gift)} onBuy={() => buy(p, gift)} />
+      <BuyActions product={p} cart={cart} mail={mail} onAdd={() => add(p, gift)} onBuy={() => buy(p, gift)} />
       {rug && <GiftToggle on={gift} onChange={setGift} rug={rug} />}
     </article>
   );

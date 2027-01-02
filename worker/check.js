@@ -1,6 +1,7 @@
 // « Vérifier les réglages » : dit ce qui bloque, sans jamais renvoyer la valeur d'un secret.
 import { stripe, stripeReason } from './checkout.js';
 import { checkSearch, labelsOn, LABEL_SECRETS } from './mondialrelay.js';
+import { mailOn, checkMail } from './mail.js';
 
 const line = (name, ok, detail) => ({ name, ok, detail });
 
@@ -24,11 +25,22 @@ async function card(env) {
   }
 }
 
+async function email(env) {
+  if (!mailOn(env)) return line('E-mails automatiques', false, 'Le secret RESEND_API_KEY est absent.');
+  try {
+    const { ok, detail } = await checkMail(env);
+    return line('E-mails automatiques', ok, detail);
+  } catch {
+    return line('E-mails automatiques', false, 'Resend ne répond pas. Réessayez.');
+  }
+}
+
 export async function check(env) {
   const hook = env.STRIPE_WEBHOOK_SECRET?.trim();
   const missing = LABEL_SECRETS.filter((k) => !env[k]);
   return [
     await card(env),
+    await email(env),
     line('Confirmation des paiements', !!hook?.startsWith('whsec_'), !hook ? 'Le secret STRIPE_WEBHOOK_SECRET est absent.' : hook.startsWith('whsec_') ? 'Secret présent.' : 'STRIPE_WEBHOOK_SECRET doit commencer par whsec_.'),
     ...(await checkSearch(env)),
     line('Bordereaux Mondial Relay', labelsOn(env), missing.length ? `Secrets manquants : ${missing.join(', ')}.` : 'Tous les secrets sont présents.'),

@@ -22,6 +22,9 @@
     "PACKAGING_GRAMS": "100",
     // Identifiant PayPal.Me qui reçoit les paiements PayPal.
     "PAYPAL_ME": "AssiaCharchari",
+    // Expéditeur des e-mails (domaine validé chez Resend) et adresse de réponse (Email Routing).
+    "MAIL_FROM": "AM Modestya <commandes@ammodestya.com>",
+    "MAIL_REPLY_TO": "contact@ammodestya.com",
     // Ouverture au public (heure de Paris). Avant : compte à rebours, sauf avec le mot de passe sur /coulisses.
     "OUVERTURE": "2027-01-10T15:00:00+01:00"
   },

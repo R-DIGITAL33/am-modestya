@@ -1,6 +1,8 @@
 // Espace client : inscription et connexion par e-mail et mot de passe, et newsletter.
 // Un compte ne voit que les commandes passées en étant connecté, ou rattachées avec leur numéro.
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { later, mailOn, send } from './mail.js';
+import { layout } from './emails.js';
 
 const DAYS = 90;
 const json = (body, status = 200, headers) => Response.json(body, { status, headers });
@@ -106,7 +108,25 @@ async function me(request, env) {
   return json({ customer: { email: c.email, newsletter, profile: clean(JSON.parse(c.profile ?? '{}')), favorites: JSON.parse(c.favorites) }, paypal: env.PAYPAL_ME ?? null, orders: orders.map((o) => ({ ...o, items: items.filter((i) => i.order_id === o.id).map(({ images, ...i }) => ({ ...i, image: JSON.parse(images)[0] ?? null })) })) });
 }
 
-export async function account(request, env) {
+// Toujours la même réponse : personne ne peut savoir si une adresse a un compte.
+async function forgot(env, email, origin) {
+  const c = await env.DB.prepare('SELECT id FROM customers WHERE email = ?1').bind(email).first();
+  if (!c) return;
+  // Un lien toutes les cinq minutes au plus (il expire une heure après sa création).
+  if (await env.DB.prepare('SELECT 1 FROM resets WHERE customer_id = ?1 AND expires_at > ?2').bind(c.id, Date.now() + 55 * 60_000).first()) return;
+  const token = random();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM resets WHERE customer_id = ?1 OR expires_at < ?2').bind(c.id, Date.now()),
+    env.DB.prepare('INSERT INTO resets (token_hash, customer_id, expires_at) VALUES (?1, ?2, ?3)').bind(sha(token), c.id, Date.now() + 3600_000),
+  ]);
+  await send(env, [layout({
+    to: email, subject: 'Choisir un nouveau mot de passe', title: 'Mot de passe oublié',
+    paragraphs: ['Ce lien permet de choisir un nouveau mot de passe. Il fonctionne une seule fois, pendant une heure.', 'Si vous n’avez rien demandé, ignorez ce message : votre mot de passe ne change pas.'],
+    button: ['Choisir un mot de passe', `${origin}/compte#reset=${token}`],
+  })]);
+}
+
+export async function account(request, env, ctx) {
   const route = `${request.method} ${new URL(request.url).pathname}`;
   if (route === 'GET /api/account') return me(request, env);
   const body = (await request.json().catch(() => null)) ?? {};
@@ -126,6 +146,23 @@ export async function account(request, env) {
     if (n >= 20) return fail('Vous suivez déjà beaucoup d’articles.', 429);
     await env.DB.prepare('INSERT OR IGNORE INTO alerts (variant_id, email) VALUES (?1, ?2)').bind(id, email).run();
     return json({ ok: true });
+  }
+  if (route === 'POST /api/account/forgot') {
+    if (!mailOn(env)) return fail('L’envoi d’e-mails n’est pas encore activé. Écrivez-nous sur Instagram.', 503);
+    if (!validEmail(email)) return fail('Vérifiez votre adresse e-mail.');
+    await later(ctx, forgot(env, email, new URL(request.url).origin));
+    return json({ ok: true });
+  }
+  if (route === 'POST /api/account/reset') {
+    if (!strong(body.password)) return fail('Choisissez un mot de passe d’au moins 8 caractères.');
+    const row = await env.DB.prepare('DELETE FROM resets WHERE token_hash = ?1 AND expires_at > ?2 RETURNING customer_id').bind(sha(String(body.token ?? '')), Date.now()).first();
+    if (!row) return fail('Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.');
+    const salt = random();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE customers SET password_hash = ?2, salt = ?3, fails = 0, locked_until = NULL WHERE id = ?1').bind(row.customer_id, await derive(body.password, salt), salt),
+      env.DB.prepare('DELETE FROM sessions WHERE customer_id = ?1').bind(row.customer_id),
+    ]);
+    return open(request, env, row.customer_id);
   }
   if (route === 'POST /api/account/favorites') {
     const who = await customerFrom(request, env);
@@ -177,6 +214,7 @@ export async function account(request, env) {
     if (route.endsWith('email')) {
       const taken = await env.DB.prepare('SELECT 1 FROM customers WHERE email = ?1 AND id != ?2').bind(email, c.id).first();
       if (taken) return fail('Un compte existe déjà avec cet e-mail.', 409);
+      await env.DB.prepare('DELETE FROM resets WHERE customer_id = ?1').bind(c.id).run();
       const news = await env.DB.prepare('SELECT 1 FROM subscribers WHERE email = ?1').bind(c.email).first();
       await env.DB.prepare('UPDATE customers SET email = ?2 WHERE id = ?1').bind(c.id, email).run();
       if (news) {
@@ -187,6 +225,7 @@ export async function account(request, env) {
     }
     const salt = random();
     await env.DB.prepare('UPDATE customers SET password_hash = ?2, salt = ?3 WHERE id = ?1').bind(c.id, await derive(next, salt), salt).run();
+    await env.DB.prepare('DELETE FROM resets WHERE customer_id = ?1').bind(c.id).run();
     // Les autres appareils sont déconnectés.
     await env.DB.prepare('DELETE FROM sessions WHERE customer_id = ?1').bind(c.id).run();
     return open(request, env, c.id);
@@ -199,6 +238,7 @@ export async function account(request, env) {
         env.DB.prepare('UPDATE orders SET customer_id = NULL WHERE customer_id = ?1').bind(c.id),
         env.DB.prepare('DELETE FROM subscribers WHERE email = ?1').bind(c.email),
         env.DB.prepare('DELETE FROM alerts WHERE email = ?1').bind(c.email),
+        env.DB.prepare('DELETE FROM resets WHERE customer_id = ?1').bind(c.id),
         env.DB.prepare('DELETE FROM customers WHERE id = ?1').bind(c.id),
       ]);
     } else if (c) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?1').bind(sha(tokenOf(request))).run();

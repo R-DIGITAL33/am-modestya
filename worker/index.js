@@ -5,6 +5,7 @@ import { account } from './account.js';
 import { openSlots } from './slots.js';
 import { count, ping } from './events.js';
 import { gate } from './gate.js';
+import { mailOn } from './mail.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -31,7 +32,7 @@ export default {
     }
     if (route === 'GET /api/config') {
       return Response.json({
-        payments: paymentsOn(env), paypal: env.PAYPAL_ME || null, relay_search: relaySearchOn(env), shipping_grid: shippingGrid(env), home_grid: homeGrid(env),
+        payments: paymentsOn(env), mail: mailOn(env), paypal: env.PAYPAL_ME || null, relay_search: relaySearchOn(env), shipping_grid: shippingGrid(env), home_grid: homeGrid(env),
         packaging_grams: Number(env.PACKAGING_GRAMS ?? 0),
       });
     }
@@ -50,8 +51,8 @@ export default {
         return Response.json({ error: 'La liste des points relais n’est pas disponible pour le moment.' }, { status: 502 });
       }
     }
-    if (pathname.startsWith('/api/admin/')) return admin(request, env);
-    if (pathname === '/api/newsletter' || pathname === '/api/alerts' || pathname === '/api/account' || pathname.startsWith('/api/account/')) return account(request, env);
+    if (pathname.startsWith('/api/admin/')) return admin(request, env, ctx);
+    if (pathname === '/api/newsletter' || pathname === '/api/alerts' || pathname === '/api/account' || pathname.startsWith('/api/account/')) return account(request, env, ctx);
     if (route === 'GET /api/slots') return Response.json(await openSlots(env));
     if (route === 'POST /api/ping') {
       const id = await request.text();
@@ -64,7 +65,7 @@ export default {
       return new Response(null, { status: 204 });
     }
     if (route === 'POST /api/checkout') return checkout(request, env, ctx);
-    if (route === 'POST /api/cancel') return cancel(request, env);
+    if (route === 'POST /api/cancel') return cancel(request, env, ctx);
     if (route === 'POST /api/stripe/webhook') return webhook(request, env, ctx);
 
     // Tout passe par ici (voir wrangler.jsonc) : les pages et les images sont servies ensuite.

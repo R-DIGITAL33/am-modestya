@@ -4,7 +4,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 const COOKIE = 'am_coulisses';
 // Ce qui doit passer sans mot de passe : Stripe, la page d'annonce, et l'icône de l'appli admin sur le téléphone.
-const FREE = ['/api/stripe/webhook', '/api/ouverture', '/admin.webmanifest', '/icon-192.png', '/icon-512.png', '/sw.js', '/annonce', '/annonce.html'];
+const FREE = ['/api/stripe/webhook', '/api/ouverture', '/admin.webmanifest', '/icon-192.png', '/icon-512.png', '/sw.js', '/annonce', '/annonce.html', '/api/ping', '/api/event'];
 const digest = (s) => createHash('sha256').update(s).digest();
 const same = (a, b) => timingSafeEqual(digest(a), digest(b));
 const ticket = (env) => createHmac('sha256', env.ADMIN_PASSWORD).update('coulisses').digest('hex');

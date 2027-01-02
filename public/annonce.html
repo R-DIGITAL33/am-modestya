@@ -129,6 +129,13 @@ fetch('/api/ouverture').then((r) => r.json()).then(({ at }) => {
   const [h, m] = d.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).split(':');
   $('.date').textContent = `Ouverture le ${jour} à ${Number(h)} h${m === '00' ? '' : ` ${m}`}`;
 }).catch(() => {});
+// Comptage anonyme : rien n'est enregistré sur l'appareil, l'identifiant disparaît avec la page.
+const visite = crypto.randomUUID();
+const signale = () => { if (document.visibilityState === 'visible') fetch('/api/ping', { method: 'POST', body: visite }).catch(() => {}); };
+fetch('/api/event', { method: 'POST', body: 'visit' }).catch(() => {});
+signale();
+setInterval(signale, 30000);
+addEventListener('visibilitychange', signale);
 </script>
 </body>
 </html>

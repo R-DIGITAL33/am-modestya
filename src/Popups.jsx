@@ -24,10 +24,10 @@ export function useConsent() {
 export function CookieBanner({ onChoose }) {
   return (
     <div className="cookies" role="region" aria-label="Cookies">
-      <p>Nous gardons votre panier sur cet appareil. Avec votre accord, nous comptons aussi les visites, sans publicité ni revente.</p>
+      <p>Nous gardons votre panier sur cet appareil et comptons les visites de façon anonyme, sans publicité ni revente.</p>
       <div>
         <button className="btn ghost" onClick={() => onChoose('no')}>Refuser</button>
-        <button className="btn" onClick={() => onChoose('yes')}>Accepter</button>
+        <button className="btn" onClick={() => onChoose('yes')}>D’accord</button>
       </div>
     </div>
   );
