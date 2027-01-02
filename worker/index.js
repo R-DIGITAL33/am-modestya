@@ -10,6 +10,8 @@ export default {
   async fetch(request, env, ctx) {
     const { pathname, searchParams } = new URL(request.url);
     const route = `${request.method} ${pathname}`;
+    const url = new URL(request.url);
+    if (url.hostname === 'www.ammodestya.com') return Response.redirect(`https://ammodestya.com${url.pathname}${url.search}`, 301);
     const closed = await gate(request, env);
     if (closed) return closed;
 

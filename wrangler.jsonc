@@ -4,6 +4,12 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Le nom de domaine de la boutique. L'adresse workers.dev reste active (webhook Stripe, appareils déjà connectés).
+  "routes": [
+    { "pattern": "ammodestya.com", "custom_domain": true },
+    { "pattern": "www.ammodestya.com", "custom_domain": true }
+  ],
+  "workers_dev": true,
   // Le code passe avant les fichiers, pour bloquer la boutique avant l'ouverture.
   "assets": { "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": true },
   // Point relais et locker : tarifs pro Mondial Relay de la boutique, tranche 0 à 9 colis par mois,
