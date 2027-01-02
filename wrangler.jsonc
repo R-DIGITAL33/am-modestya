@@ -17,7 +17,7 @@
     // Identifiant PayPal.Me qui reçoit les paiements PayPal.
     "PAYPAL_ME": "AssiaCharchari",
     // Ouverture au public (heure de Paris). Avant : compte à rebours, sauf avec le mot de passe sur /coulisses.
-    "OUVERTURE": "2027-01-20T18:00:00+01:00"
+    "OUVERTURE": "2027-01-10T15:00:00+01:00"
   },
   "d1_databases": [
     {
