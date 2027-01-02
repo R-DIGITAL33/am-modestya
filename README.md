@@ -103,4 +103,6 @@ remet le stock ; une commande payée par carte se rembourse depuis Stripe.
 
 ## Compte à rebours (avant l'ouverture)
 
+`/annonce` (public) : page animée à filmer pour annoncer le site en story. Un toucher lance l'animation.
+
 Jusqu'à la date `OUVERTURE` (dans `wrangler.jsonc`), le public ne voit que `public/bientot.html`. Pour voir la boutique et l'admin : adresse du site suivie de `/coulisses`, puis le mot de passe de l'admin (une fois par appareil, valable 90 jours). `/coulisses/essai` rejoue l'animation, `/coulisses/sortir` déconnecte pour revoir le site comme le public. À la date prévue, la boutique s'ouvre toute seule à la même adresse.

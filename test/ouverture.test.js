@@ -9,6 +9,7 @@ const login = (e, password) => call(e, '/coulisses', { method: 'POST', body: new
 test('avant l’ouverture, le public ne reçoit que le compte à rebours', async () => {
   const e = env('2099-01-01T00:00:00+01:00');
   for (const path of ['/', '/catalogue', '/index.html', '/assets/index.js', '/img/detail-satin.webp', '/coulissesx']) assert.equal(await (await call(e, path)).text(), 'fichier /bientot', path);
+  assert.equal(await (await call(e, '/annonce')).text(), 'fichier /annonce');
   assert.equal((await call(e, '/api/products')).status, 403);
   assert.equal((await call(e, '/api/checkout', { method: 'POST', body: '{}' })).status, 403);
   assert.match(await (await call(e, '/admin')).text(), /Mot de passe/);
